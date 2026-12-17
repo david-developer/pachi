@@ -4,29 +4,26 @@ import { posix } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
 
 export function validateDependencyAuditPolicy(workspace, readiness, options = {}) {
-  const now = options.now ?? new Date();
-  const instant = new Date(now).getTime();
-  if (!Number.isFinite(instant) || instant < Date.parse('2026-11-13T00:00:00Z')) throw new Error('Minimatch acceptance assessment/decision cannot be in the future');
-  if (instant >= Date.parse('2026-11-20T00:00:00Z')) throw new Error('Minimatch acceptance expired at 2026-11-20T00:00:00Z; no automatic renewal');
-  if ((options.environment ?? process.env.NODE_ENV) === 'production') throw new Error('Minimatch acceptance is development/CI only; production deployment remains blocked');
   if (workspace.audit?.level !== 'low') throw new Error('Dependency audit threshold must remain low');
-  if (Object.keys(workspace.audit).some((key) => !['level', 'ignore'].includes(key))) {
+  if (Object.hasOwn(workspace.audit, 'ignore')) {
+    throw new Error('No exceptions permitted. The minimatch acceptance expired at 2026-11-20T00:00:00Z without renewal');
+  }
+  if (Object.keys(workspace.audit).some(key => key !== 'level')) {
     throw new Error('Dependency audit error or finding suppression options are not approved');
   }
-  const expectedAdvisories = ['GHSA-g3hv-75wg-m249', 'GHSA-c859-jr93-m5j4'];
-  const ignored = workspace.audit?.ignore;
-  if (!Array.isArray(ignored) || JSON.stringify(ignored) !== JSON.stringify(expectedAdvisories)) {
-    throw new Error('Dependency audit exceptions must exactly match documented GHSA entries');
+  const active = readiness.split('### Temporary dependency-audit exceptions\n');
+  if (active.length !== 2) throw new Error('Dependency audit policy section must remain documented exactly once');
+  const policy = active[1].split('\n## ')[0];
+  if (!policy.includes('There are no active dependency-audit exceptions.') || policy.includes('**Advisory:**')) {
+    throw new Error('No active exceptions may be documented');
   }
 
-  if (!readiness.includes('### Temporary dependency-audit exceptions\n')) {
-    throw new Error('Dependency audit policy section must remain documented');
-  }
-  const section = readiness.split('### Temporary dependency-audit exceptions\n')[1].split('\n## ')[0];
+  const section = readiness.split('## Expired minimatch dependency-audit exceptions\n')[1]?.split('\n## ')[0] ?? '';
+  const expectedAdvisories = ['GHSA-g3hv-75wg-m249', 'GHSA-c859-jr93-m5j4'];
   const records = [...section.matchAll(/^- \*\*Advisory:\*\* `([^`]+)`([\s\S]*?)(?=^- \*\*Advisory:\*\*|(?![\s\S]))/gm)];
   const documented = records.map((match) => match[1]);
   if (JSON.stringify(documented) !== JSON.stringify(expectedAdvisories)) {
-    throw new Error('Documented dependency audit exceptions must exactly match workspace configuration');
+    throw new Error('Expired minimatch records must exactly match historical decisions');
   }
 
   // Pin the complete approved records, including original dates, controls and fixed expiry.
@@ -37,7 +34,7 @@ export function validateDependencyAuditPolicy(workspace, readiness, options = {}
       throw new Error(`${expectedAdvisories[index]}: complete approved minimatch record, owner decision, controls and expiry must remain unchanged`);
     }
   }
-  validateMinimatchAcceptanceGraph(options.lockfile ?? readFileSync('pnpm-lock.yaml', 'utf8'), workspace);
+  validateMatcherGraph(options.lockfile ?? readFileSync('pnpm-lock.yaml', 'utf8'), workspace);
 
   // This retired acceptance is history, never an active audit capability.
   const retiredSection = readiness.split('## Retired dependency-audit exceptions\n')[1]?.split('\n## ')[0] ?? '';
@@ -81,44 +78,50 @@ export function validateDependencyAuditPolicy(workspace, readiness, options = {}
   }
 }
 
-export function validateMinimatchAcceptanceGraph(lockfile, workspace) {
+export function validateMatcherGraph(lockfile, workspace) {
   const documents = typeof lockfile === 'string' ? parseAllDocuments(lockfile).map(d => d.toJSON()) : [lockfile];
   const project = documents.find(d => d?.importers?.['apps/mobile']);
-  if (!project?.packages || !project.snapshots) throw new Error('Minimatch acceptance requires the complete project lockfile');
+  if (!project?.packages || !project.snapshots) throw new Error('Matcher policy requires the complete project lockfile');
   const versions = Object.keys(project.packages).filter(k => k.startsWith('minimatch@')).sort();
-  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@10.2.6', 'minimatch@11.0.8', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
-    throw new Error('Minimatch acceptance requires the exact reviewed versions; other affected versions are not accepted');
+  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@11.0.13', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
+    throw new Error('Matcher policy requires the exact reviewed versions');
   }
-  const patchHash = '6684dfa3d6a858fe96f009c11bc2fec259584013987338dd8f4b33f7689a0af6';
+  const patchHash = '4f1b476a144bbfe760a9b2ea9b364d1b2ebf9b253943445df49bcb6444718a8e';
   if (project.patchedDependencies?.['@expo/fingerprint@0.16.5'] !== patchHash
     || workspace.patchedDependencies?.['@expo/fingerprint@0.16.5'] !== 'patches/@expo__fingerprint@0.16.5.patch') {
-    throw new Error('Minimatch acceptance requires the reviewed fingerprint backport');
+    throw new Error('Matcher policy requires the reviewed fingerprint backport');
   }
   const expectedParent = `@expo/fingerprint@0.16.5(patch_hash=${patchHash})(supports-color@8.1.1)`;
-  const parents = [];
-  const isAffectedEdge = (name, value) => (name === 'minimatch' && value === '10.2.6')
-    || (typeof value === 'string' && /^minimatch@10\.2\.6(?:$|\()/u.test(value));
+  // Reject stale references even if someone deletes the package record or
+  // conceals a version behind a pnpm alias or optional edge.
+  const checkEdge = (name, version) => {
+    const key = typeof version === 'string' && version.startsWith('minimatch@')
+      ? version : name === 'minimatch' ? `minimatch@${version}` : undefined;
+    if (key && !versions.includes(key)) throw new Error('Unreviewed minimatch dependency edge');
+    return key;
+  };
   for (const [parent, snapshot] of Object.entries(project.snapshots)) {
-    for (const kind of ['dependencies', 'optionalDependencies']) for (const [name, value] of Object.entries(snapshot[kind] ?? {})) {
-      if (isAffectedEdge(name, value)) parents.push({ parent, kind, name });
+    checkEdge('', parent);
+    for (const kind of ['dependencies', 'optionalDependencies']) {
+      for (const [name, version] of Object.entries(snapshot[kind] ?? {})) checkEdge(name, version);
     }
   }
   for (const importer of Object.values(project.importers)) for (const kind of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-    for (const [name, value] of Object.entries(importer[kind] ?? {})) if (isAffectedEdge(name, value.version)) {
-      throw new Error('Minimatch acceptance does not permit a direct application/importer dependency');
+    for (const [name, value] of Object.entries(importer[kind] ?? {})) if (checkEdge(name, value.version)) {
+      throw new Error('Matcher policy does not permit a direct application/importer dependency');
     }
   }
-  if (JSON.stringify(parents) !== JSON.stringify([{ parent: expectedParent, kind: 'dependencies', name: 'minimatch' }])) {
-    throw new Error('Minimatch acceptance permits only the exact fingerprint0.16.5 to minimatch10.2.6 edge');
+  if (project.snapshots[expectedParent]?.dependencies?.minimatch !== '11.0.13') {
+    throw new Error('Matcher policy permits only the exact fingerprint0.16.5 to minimatch11.0.13 edge');
   }
   const fingerprintParents = Object.entries(project.snapshots).filter(([, snapshot]) => snapshot.dependencies?.['@expo/fingerprint']);
   if (fingerprintParents.length !== 1 || !fingerprintParents[0][0].startsWith('expo@55.0.0(')
     || fingerprintParents[0][1].dependencies['@expo/fingerprint'] !== `0.16.5(patch_hash=${patchHash})(supports-color@8.1.1)`) {
-    throw new Error('Minimatch acceptance requires the reviewed Expo55 fingerprint parent');
+    throw new Error('Matcher policy requires the reviewed Expo55 fingerprint parent');
   }
-  // An unchanged shared snapshot must not silently make the exception usable
+  // An unchanged shared snapshot must not silently make fingerprint reachable
   // from a server, worker or another workspace importer.
-  const reachesAcceptedMatcher = rootImporter => {
+  const reachesFingerprint = rootImporter => {
     const pending = [{ importer: rootImporter }];
     const visited = new Set();
     for (let index = 0; index < pending.length; index++) {
@@ -126,22 +129,22 @@ export function validateMinimatchAcceptanceGraph(lockfile, workspace) {
       const key = entry.importer ? `workspace:${entry.importer}` : entry.package;
       if (visited.has(key)) continue;
       visited.add(key);
-      if (entry.package === 'minimatch@10.2.6') return true;
+      if (entry.package === expectedParent) return true;
       const source = entry.importer ? project.importers[entry.importer] : project.snapshots[entry.package];
       const kinds = entry.importer ? ['dependencies', 'devDependencies', 'optionalDependencies'] : ['dependencies', 'optionalDependencies'];
       for (const kind of kinds) for (const [name, value] of Object.entries(source?.[kind] ?? {})) {
         const version = entry.importer ? value.version : value;
-        if (typeof version !== 'string') throw new Error('Minimatch acceptance requires resolved dependency versions');
+        if (typeof version !== 'string') throw new Error('Matcher policy requires resolved dependency versions');
         if (version.startsWith('link:')) {
-          if (!entry.importer) throw new Error('Minimatch acceptance requires reviewed workspace links');
+          if (!entry.importer) throw new Error('Matcher policy requires reviewed workspace links');
           const target = posix.normalize(posix.join(entry.importer, version.slice(5)));
-          if (!project.importers[target]) throw new Error('Minimatch acceptance requires reviewed workspace links');
+          if (!project.importers[target]) throw new Error('Matcher policy requires reviewed workspace links');
           pending.push({ importer: target });
         } else {
           // pnpm aliases carry a complete canonical snapshot key as the
           // resolution, rather than a version relative to the alias name.
           const target = project.snapshots[version] ? version : `${name}@${version}`;
-          if (!project.snapshots[target]) throw new Error('Minimatch acceptance requires the complete resolved dependency graph');
+          if (!project.snapshots[target]) throw new Error('Matcher policy requires the complete resolved dependency graph');
           pending.push({ package: target });
         }
       }
@@ -149,8 +152,8 @@ export function validateMinimatchAcceptanceGraph(lockfile, workspace) {
     return false;
   };
   for (const name of Object.keys(project.importers)) {
-    if (reachesAcceptedMatcher(name) !== (name === 'apps/mobile')) {
-      throw new Error('Minimatch acceptance is confined to the reviewed apps/mobile dependency graph');
+    if (reachesFingerprint(name) !== (name === 'apps/mobile')) {
+      throw new Error('Matcher policy is confined to the reviewed apps/mobile dependency graph');
     }
   }
 }
@@ -158,6 +161,6 @@ export function validateMinimatchAcceptanceGraph(lockfile, workspace) {
 if (process.argv[1]?.endsWith('check-dependency-audit-policy.mjs')) {
   const workspace = parse(readFileSync('pnpm-workspace.yaml', 'utf8'));
   const readiness = readFileSync('docs/03-operations/production-readiness-checklist.md', 'utf8');
-  validateDependencyAuditPolicy(workspace, readiness, { environment: process.argv.includes('--production') ? 'production' : process.env.NODE_ENV });
-  console.log('Dependency audit policy valid: low threshold; exact minimatch fingerprint development/CI acceptance expires 2026-11-20T00:00:00Z; production blocked; historical records preserved');
+  validateDependencyAuditPolicy(workspace, readiness);
+  console.log('Dependency audit policy valid. Strict low threshold, zero exceptions, reviewed fingerprint graph and historical records preserved.');
 }

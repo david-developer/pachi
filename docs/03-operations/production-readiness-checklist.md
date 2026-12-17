@@ -17,6 +17,12 @@ No exception can waive unauthorized access, private-evidence exposure, unresolve
 
 The dependency audit remains configured at the `low` threshold. A temporary exception is not a remediation and is permitted only when the exact GHSA is named, no released compatible fix exists, dependency provenance and runtime/build exposure are assessed, compensating controls are recorded, and an owner, review-by date, and removal trigger are explicit. Every other advisory remains blocking at the configured threshold. Wildcards, registry-error suppression, reduced severity, and ignore-unfixable behavior are not permitted.
 
+There are no active dependency-audit exceptions. All findings at low severity or higher and registry errors block qualification. No production deployment is authorized.
+
+## Expired minimatch dependency-audit exceptions
+
+The development and CI approval expired at 2026-11-20T00:00:00Z without renewal. On 2026-12-17 the fingerprint consumer moved to minimatch 11.0.13 with the compatibility patch documented in [the patch register](../../patches/README.md). The decision records below describe the original graph and approval only.
+
 The owner explicitly approved only the two minimatch records below on2026-11-13 for development/CI, expiring2026-11-20T00:00:00Z without automatic renewal. Conditional reuse was separately authorized after correcting qs6.16.1 to6.16.2 and checking current advisories/exposure. The approval does not fix minimatch or approve production deployment. Exact package/parent/importer graph guards and UTC cutoff fail closed; all other strict-low findings and registry errors remain blocking. Untrusted runtime reachability, graph/exposure drift or an additional relevant finding invalidates this acceptance immediately. Retired/withdrawn records retain their original dates and decisions; deepmerge was eliminated and its November4 expiry was not renewed.
 
 - **Advisory:** `GHSA-g3hv-75wg-m249` ([official advisory](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249)); MODERATE; globparts preprocessing amplification.
@@ -55,7 +61,7 @@ The owner explicitly approved only the two minimatch records below on2026-11-13 
 - **Vulnerability fixed:** NO.
 - **Temporarily accepted:** YES — development/CI only until 2026-11-20T00:00:00Z; production deployment remains blocked.
 
-Phase 1 retired the exact withdrawn braces and sprintf-js suppressions without changing their installed packages. Their original decisions and November 13 deadlines remain verbatim below. Forge's October 28 retirement is historical; its current resolution is separately verified1.4.3.
+Phase 1 retired the exact withdrawn braces and sprintf-js suppressions without changing their installed packages. Their original decisions and November 13 deadlines remain verbatim below. Forge's October 28 retirement is historical; the December 17 graph uses 1.4.5.
 
 
 Historical October 11 decision (superseded only by the separately authorized October 14 acceptance above): on 2026-10-11, the project owner explicitly approved a temporary three-day extension of only the sprintf review deadline from October 13 to October 16. The October 11 investigation found no qualifying released compatible correction and no newly demonstrated runtime or attacker-controlled formatting path; its artifact and reachability limitations remain. This is risk acceptance of an **unfixed vulnerability**, with no real-user deployment authorization. The original October 6 creation date and 14-day maximum remain unchanged. All three exceptions require a fresh security decision before their hard stopping boundary, **2026-10-16 00:00 UTC**; no further extension is authorized. See the [decision observation](../engineering/current-state.md#sprintf-js-three-day-review-extension--authorized--2026-10-11).

@@ -851,22 +851,20 @@ CI runs all three as ordinary failing steps (no `continue-on-error`).
   exact historical synthetic-test finding fingerprints are ignored; reasons are
   beside them in `.gitleaksignore`. No file/directory blanket exclusions.
 - [pnpm audit](https://pnpm.io/cli/audit) checks production AND development
-  dependencies at severity `low` and above; registry errors also fail. Only GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 are accepted for
-  development/CI through the exact fingerprint0.16.5→minimatch10.2.6 path,
-  expiring2026-11-20T00:00:00Z with no automatic renewal. Production deployment
-  remains blocked; the validator enforces exact graph and deadline controls. Deepmerge was eliminated from both Expo config consumers
-  by reviewed upstream backports; its expired November 4 record is preserved as
-  retired history. The withdrawn braces/sprintf-js records retain their original
-  approval dates and November 13 deadlines. Forge remains patched at 1.4.3.
-  Strict-low findings and registry errors remain blocking; see the readiness
-  checklist and engineering handoff for remaining findings and validation.
+  dependencies at severity `low` and above. Registry errors fail the gate.
+  There are no active exceptions. The two historical minimatch decisions expired
+  on November 20, 2026. Expo SDK 55 fingerprint now uses minimatch 11.0.13
+  with a [compatibility patch](patches/README.md) for ignore paths.
+  Both Expo configuration packages retain the deepmerge removal backport.
+  The readiness checklist retains the expired, retired and withdrawn decisions.
+  Passing this gate does not authorize deployment.
   Source-map-js is remediated by its compatible
   1.2.2 lockfile resolution and is not excepted. Scoped overrides in
   `pnpm-workspace.yaml` fix upstream transitive pins. Metro 0.83.8 is required with image-size 2.0.3 because the old
   Metro passes filenames to the removed v1 API. Mobile exports exercise this
   compatibility; xcode's UUID v4 and query-string decoding retain their used APIs.
 - The October 6 Sharp and shell-quote findings are remediated, without new
-  exceptions: direct media Sharp is pinned to 0.35.5 (including its matching
+  exceptions: direct media Sharp is pinned to 0.35.6 (including its matching
   platform packages), and React DevTools resolves compatible shell-quote 1.11.0
   through the lockfile. The bounded dependency-security regression checks all
   resolutions, comment-following line terminators, JPEG/PNG/WebP processing,

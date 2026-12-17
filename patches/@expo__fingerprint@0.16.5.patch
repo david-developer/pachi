@@ -54,3 +54,69 @@ index 5f7da677be11972ea8a5b573f9cd1e6af7214c4c..1fb994936a8bb6284feabcebaacd95e4
 +    }
 +    return files;
 +}
+diff --git a/build/utils/Path.js b/build/utils/Path.js
+--- a/build/utils/Path.js
++++ b/build/utils/Path.js
+@@ -77,7 +77,7 @@
+     for (const minimatchObj of matchObjects) {
+         const stripParentPrefix = minimatchObj.pattern.startsWith('**/');
+         const normalizedFilePath = normalizeFilePath(filePath, { stripParentPrefix });
+-        const currMatch = minimatchObj.match(normalizedFilePath);
++        const currMatch = matchesIgnore(minimatchObj, normalizedFilePath);
+         if (minimatchObj.negate && result && !currMatch) {
+             // Special handler for negate (!pattern).
+             // As long as previous match result is true and not matched from the current negate pattern, we should early return.
+@@ -131,4 +131,51 @@
+         return false;
+     }
+ }
+-//# sourceMappingURL=Path.js.map
+\ No newline at end of file
++// Minimatch 11 reserves empty and dot path segments. Expo's v10 ignores
++// could match them with extglobs. Keep ordinary paths on the native fast path.
++function matchesIgnore(matcher, file) {
++    const matched = matcher.match(file);
++    const { pattern, options, negate } = matcher;
++    if (matched !== negate || options.noext || !/[!?*]\(/.test(pattern))
++        return matched;
++    const path = matcher.isWindows ? file.replace(/\\/g, '/') : file;
++    const nullable = !path || path.endsWith('/');
++    const dots = /(^|\/)\.\.?(\/|$)/.test(path);
++    if (!nullable && !dots)
++        return matched;
++    const parts = pattern.split('/');
++    const last = parts.at(-1);
++    const literal = { ...options, nonegate: true, nocomment: true, nobrace: true };
++    // Prefixing a segment with a literal tests its contents without treating
++    // the segment itself as an empty path, a parent path, or a leading '!'.
++    const accepts = (part, value) => {
++        if (part.startsWith('!(') && part.endsWith(')'))
++            return !(0, minimatch_1.minimatch)(value, '@' + part.slice(1), literal);
++        return (0, minimatch_1.minimatch)('_' + value, '_' + part, literal);
++    };
++    // For ** followed by a nullable tail, v10 tries the empty tail first.
++    // A globstar may never consume a dot or parent segment to reach it.
++    if (parts.at(-2) === '**' && nullable && accepts(last, '')) {
++        parts[parts.length - 1] = '';
++        return (0, minimatch_1.minimatch)(path, parts.join('/'), literal) !== negate;
++    }
++    if (dots) {
++        for (let i = 0; i < parts.length; ++i) {
++            const part = parts[i];
++            if (!part.startsWith('!('))
++                continue;
++            const extra = ['.', '..'].filter(value => accepts(part, value));
++            if (extra.length)
++                parts[i] = '@(' + [part, ...extra].join('|') + ')';
++        }
++    }
++    const retry = () => (0, minimatch_1.minimatch)(path, parts.join('/'), { ...options, nonegate: true, nocomment: true });
++    if (dots && retry())
++        return !negate;
++    if (nullable && /[!?*]\(/.test(last) && accepts(last, '')) {
++        parts[parts.length - 1] = '';
++        if (retry())
++            return !negate;
++    }
++    return matched;
++}

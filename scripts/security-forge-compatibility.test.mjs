@@ -7,10 +7,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 
-// Verified against the signed npm package and digitalbazaar/forge v1.4.3.
-// https://registry.npmjs.org/node-forge/1.4.3
-const forgeIntegrity = 'sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==';
-const rsaSha256 = '6632e195295ce76f6bb9131ee770dcd6cc1ee4ffac7906302208b00faf95a87f';
+// Verified against the signed npm package and digitalbazaar/forge v1.4.5.
+// https://registry.npmjs.org/node-forge/1.4.5
+const forgeIntegrity = 'sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==';
+const rsaSha256 = '8e16bfec1e90ebdf93faeb9c043fcd8667a27e97bd20c897f005f2ae0336b52b';
 
 function consumers() {
   const mobile = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
@@ -33,14 +33,14 @@ if (fixture) {
     assert.equal(signing('./package.json').version, '0.0.6');
     assert.equal(realpathSync(cli.resolve('node-forge')), realpathSync(signing.resolve('node-forge')));
     for (const consumer of [cli, signing]) {
-      assert.equal(consumer('node-forge/package.json').version, '1.4.3');
+      assert.equal(consumer('node-forge/package.json').version, '1.4.5');
       assert.equal(createHash('sha256').update(readFileSync(consumer.resolve('node-forge/lib/rsa.js'))).digest('hex'), rsaSha256);
     }
     const documents = parseAllDocuments(readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8'));
     assert.ok(documents.every(document => document.errors.length === 0));
     const packages = Object.assign({}, ...documents.map(document => document.toJSON().packages ?? {}));
-    assert.deepEqual(Object.keys(packages).filter(key => key.startsWith('node-forge@')), ['node-forge@1.4.3']);
-    assert.equal(packages['node-forge@1.4.3'].resolution.integrity, forgeIntegrity);
+    assert.deepEqual(Object.keys(packages).filter(key => key.startsWith('node-forge@')), ['node-forge@1.4.5']);
+    assert.equal(packages['node-forge@1.4.5'].resolution.integrity, forgeIntegrity);
   });
 
   for (const [name, scenario] of [
