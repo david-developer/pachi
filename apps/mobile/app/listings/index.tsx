@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useMarketplace } from "../../src/api";
 import {
   DiscoveryHeader,
@@ -35,6 +41,9 @@ function withoutCursor(query: Query): Query {
 }
 
 export default function Results() {
+  const { width, fontScale } = useWindowDimensions();
+  const rail = width >= 1000;
+  const stack = rail || width / fontScale < 360;
   const params = useLocalSearchParams<Record<string, string | string[]>>();
   const raw = JSON.stringify(params);
   const validated = useMemo(
@@ -78,136 +87,148 @@ export default function Results() {
         : value;
   };
   return (
-    <Screen onRefresh={listings.retry} refreshing={false}>
+    <Screen
+      contentStyle={styles.page}
+      onRefresh={listings.retry}
+      refreshing={false}
+    >
       <DiscoveryHeader back />
-      <SectionHeading
-        eyebrow={t("resultsEyebrow")}
-        title={t("resultsTitle")}
-        subtitle={t("resultsSubtitle")}
-      />
-      <View style={styles.controls}>
-        <View style={{ flex: 1 }}>
-          <Choice
-            label={t("sort")}
-            value={query.sort ?? "newest"}
-            options={[
-              { value: "newest", label: t("newest") },
-              { value: "price_asc", label: t("priceAsc") },
-              { value: "price_desc", label: t("priceDesc") },
-            ]}
-            onChange={(value) =>
-              apply({ ...query, sort: value as NonNullable<Query["sort"]> })
-            }
-          />
-        </View>
-        <Pressable
-          testID="filters-open"
-          accessibilityRole="button"
-          accessibilityLabel={t("filters")}
-          onPress={() => setFiltersOpen(true)}
-          style={styles.filters}
-        >
-          <Icon name="filters" />
-          <Text style={styles.filterText}>
-            {t("filters")}
-            {chips.length ? ` · ${chips.length}` : ""}
-          </Text>
-        </Pressable>
-      </View>
-      {chips.length > 0 && (
-        <View style={styles.chips}>
-          {chips.map(([key, value]) => (
+      <SectionHeading title={t("resultsTitle")} />
+      <View style={[styles.layout, rail && styles.wide]}>
+        <View style={[styles.tools, rail && styles.rail]}>
+          <View style={stack ? styles.tools : styles.controls}>
+            <View style={!stack && { flex: 1 }}>
+              <Choice
+                label={t("sort")}
+                value={query.sort ?? "newest"}
+                options={[
+                  { value: "newest", label: t("newest") },
+                  { value: "price_asc", label: t("priceAsc") },
+                  { value: "price_desc", label: t("priceDesc") },
+                ]}
+                onChange={(value) =>
+                  apply({ ...query, sort: value as NonNullable<Query["sort"]> })
+                }
+              />
+            </View>
             <Pressable
-              key={key}
+              testID="filters-open"
               accessibilityRole="button"
-              accessibilityLabel={`${t("removeFilter")}: ${chipLabel(key, value!)}`}
-              onPress={() => {
-                const next = { ...query };
-                delete next[key as keyof Query];
-                apply(next);
-              }}
-              style={styles.chip}
+              accessibilityLabel={t("filters")}
+              onPress={() => setFiltersOpen(true)}
+              style={styles.filters}
             >
-              <Text style={styles.chipText}>{chipLabel(key, value!)}</Text>
-              <Icon name="close" size={13} />
+              <Icon name="filters" color={colors.ivory} />
+              <Text style={styles.filterText}>
+                {t("filters")}
+                {chips.length ? ` · ${chips.length}` : ""}
+              </Text>
             </Pressable>
-          ))}
-        </View>
-      )}
-      {!valid ? (
-        <Notice
-          title={t("invalid")}
-          message={Object.values(validated.errors)
-            .map((error) => t(error!))
-            .join(" ")}
-          action={t("reset")}
-          onAction={() => apply({})}
-          kind="error"
-        />
-      ) : !configured ? (
-        <Notice
-          title={t("configurationError")}
-          message={t("configurationMessage")}
-        />
-      ) : listings.loading ? (
-        <Loading />
-      ) : listings.error ? (
-        <Notice
-          title={t("resultsError")}
-          message={t("errorMessage")}
-          action={t("retry")}
-          onAction={listings.retry}
-          kind="error"
-        />
-      ) : (
-        <>
-          <Text
-            testID="results-count"
-            accessibilityLiveRegion="polite"
-            style={styles.count}
-          >
-            {listings.items.length} {t("resultsLoaded")}
-          </Text>
-          {listings.items.length ? (
-            <ListingGrid
-              items={listings.items}
-              returnTo={`/listings?${serializeQuery(withoutCursor(query))}`}
-            />
-          ) : (
-            <Notice
-              title={t("noResults")}
-              message={t("noResultsMessage")}
-              action={chips.length ? t("reset") : undefined}
-              onAction={() => apply({})}
-            />
+          </View>
+          {chips.length > 0 && (
+            <View style={styles.chips}>
+              {chips.map(([key, value]) => (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t("removeFilter")}: ${chipLabel(key, value!)}`}
+                  onPress={() => {
+                    const next = { ...query };
+                    delete next[key as keyof Query];
+                    apply(next);
+                  }}
+                  style={styles.chip}
+                >
+                  <Text style={styles.chipText}>{chipLabel(key, value!)}</Text>
+                  <Icon name="close" size={13} />
+                </Pressable>
+              ))}
+            </View>
           )}
-          {listings.pageError && (
+        </View>
+        <View style={[styles.matches, rail && styles.column]}>
+          {!valid ? (
             <Notice
-              title={t("pageError")}
-              message={t("pageErrorMessage")}
-              action={t("retry")}
-              onAction={() => {
-                void listings.loadMore();
-              }}
+              title={t("invalid")}
+              message={Object.values(validated.errors)
+                .map((error) => t(error!))
+                .join(" ")}
+              action={t("reset")}
+              onAction={() => apply({})}
               kind="error"
             />
-          )}
-          {listings.more && !listings.pageError && (
-            <Button
-              testID="load-more"
-              label={t(listings.paging ? "loadingMore" : "more")}
-              onPress={() => {
-                void listings.loadMore();
-              }}
-              loading={listings.paging}
-              variant="secondary"
+          ) : !configured ? (
+            <Notice
+              title={t("configurationError")}
+              message={t("configurationMessage")}
             />
+          ) : listings.loading ? (
+            <Loading />
+          ) : listings.error ? (
+            <Notice
+              title={t("resultsError")}
+              message={t("errorMessage")}
+              action={t("retry")}
+              onAction={listings.retry}
+              kind="error"
+            />
+          ) : (
+            <>
+              <Text
+                testID="results-count"
+                accessibilityLiveRegion="polite"
+                style={styles.count}
+              >
+                {listings.items.length}{" "}
+                {t(
+                  listings.items.length === 1
+                    ? "resultLoaded"
+                    : "resultsLoaded",
+                )}
+              </Text>
+              {listings.items.length ? (
+                <ListingGrid
+                  twoAcross={rail}
+                  items={listings.items}
+                  returnTo={`/listings?${serializeQuery(withoutCursor(query))}`}
+                />
+              ) : (
+                <Notice
+                  title={t("noResults")}
+                  message={t("noResultsMessage")}
+                  action={chips.length ? t("reset") : undefined}
+                  onAction={() => apply({})}
+                />
+              )}
+              {listings.pageError && (
+                <Notice
+                  title={t("pageError")}
+                  message={t("pageErrorMessage")}
+                  action={t("retry")}
+                  onAction={() => {
+                    void listings.loadMore();
+                  }}
+                  kind="error"
+                />
+              )}
+              {listings.more && !listings.pageError && (
+                <Button
+                  testID="load-more"
+                  label={t(listings.paging ? "loadingMore" : "more")}
+                  onPress={() => {
+                    void listings.loadMore();
+                  }}
+                  loading={listings.paging}
+                  variant="secondary"
+                />
+              )}
+              {!listings.more && listings.items.length > 0 && (
+                <Text style={styles.end}>{t("endResults")}</Text>
+              )}
+            </>
           )}
-          {!listings.more && listings.items.length > 0 && (
-            <Text style={styles.end}>{t("endResults")}</Text>
-          )}
-        </>
-      )}
+        </View>
+      </View>
       <FiltersSheet
         visible={filtersOpen}
         query={query}
@@ -218,6 +239,13 @@ export default function Results() {
   );
 }
 const styles = StyleSheet.create({
+  page: { gap: 16 },
+  layout: { gap: 16 },
+  wide: { flexDirection: "row", gap: 32 },
+  tools: { gap: 12 },
+  rail: { width: 230 },
+  matches: { gap: 14 },
+  column: { flex: 1, minWidth: 0 },
   controls: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
   filters: {
     minHeight: 50,
@@ -229,13 +257,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.forest,
-    backgroundColor: colors.sage,
+    backgroundColor: colors.forest,
   },
   filterText: {
     fontFamily: typography.body,
     fontSize: 13,
     fontWeight: "700",
-    color: colors.forest,
+    color: colors.ivory,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
@@ -257,7 +285,7 @@ const styles = StyleSheet.create({
     color: colors.forest,
     flexShrink: 1,
   },
-  count: { fontFamily: typography.body, fontSize: 12, color: colors.muted },
+  count: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
   end: {
     fontFamily: typography.body,
     fontSize: 12,

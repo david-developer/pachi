@@ -20,7 +20,7 @@ try { browser = await chromium.launch({ headless: true }); }
 catch (error) { await preview.close(); throw error; }
 const receipts = [];
 const fixtureTitle = 'TEST · Bright apartment in Akwa';
-const byCard = page => page.getByRole('link', { name: new RegExp(fixtureTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first();
+const byCard = page => page.getByTestId(`listing-card-${firstListingId}`).and(page.getByRole('link', { name: new RegExp(fixtureTitle) }));
 const cardLinks = page => page.getByRole('link', { name: /TEST ·/ });
 const findHome = page => page.getByRole('button', { name: 'Find a home', exact: true });
 const city = page => page.getByLabel('City or municipality', { exact: true });
@@ -167,7 +167,16 @@ try {
       await expect(findHome(page)).toBeVisible();
       await expect(page.getByText(/synthetic TEST/i).first()).toBeVisible();
       await expect(byCard(page)).toBeVisible();
+      const featured = page.getByTestId('featured-listing');
+      await expect(featured).toHaveAccessibleName(/TEST · Bright apartment in Akwa, 200,000 XAF per month/);
+      await expect(byCard(page)).toHaveAccessibleName(/TEST · Bright apartment in Akwa, 200,000 XAF per month, Apartment, Akwa, Douala/);
       await capture(page, `homepage-${width}`);
+      await featured.focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`/listings/${firstListingId}`));
+      await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(findHome(page)).toBeVisible();
       await byCard(page).click();
       await expect(page).toHaveURL(new RegExp(`/listings/${firstListingId}`));
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
@@ -241,8 +250,11 @@ try {
       await expect(page.getByRole('button', { name: 'Find a home', exact: true })).toHaveCount(0);
       await expect(englishToggle(page)).toBeVisible();
       await expect(cardLinks(page).first()).toBeVisible();
+      await expect(page.getByTestId('featured-listing')).toHaveAccessibleName(/XAF par mois/);
+      await expect(page.getByText('1 chambre', { exact: true })).toBeVisible();
+      await expect(page.getByText('1 salle de bain', { exact: true })).toBeVisible();
       await capture(page, `homepage-fr-${width}`);
-      await cardLinks(page).first().click();
+      await byCard(page).click();
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Caractéristiques du bien', exact: true })).toBeVisible();
       await expect(englishToggle(page)).toBeVisible();
@@ -563,6 +575,11 @@ try {
     await page.screenshot({ path: resolve(evidenceDirectory, 'detail-image-failure-390.png'), fullPage: true });
   });
   await check('no photo listing has a deliberate empty gallery', 390, 'missing-photos', async page => {
+    await page.goto(base);
+    await expect(byCard(page).getByText('No photo available', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('featured-listing')).toHaveCount(0);
+    await page.getByRole('button', { name: /^See all/ }).click();
+    await expect(resultsHeading(page)).toBeVisible();
     await page.goto(`${base}/listings/${firstListingId}`);
     await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
     await expect(page.getByText(/No photo|Photos.*not available/i).first()).toBeVisible();
@@ -583,6 +600,7 @@ try {
     await byCard(page).focus();
     await expect(byCard(page)).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/listings/${firstListingId}`));
     await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
   });
 } finally {

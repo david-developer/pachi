@@ -52,11 +52,16 @@ export function DiscoveryHeader({
 export function ListingGrid({
   items,
   returnTo = "/",
+  twoAcross = false,
 }: {
   items: PublicListing[];
   returnTo?: string;
+  twoAcross?: boolean;
 }) {
-  const columns = useColumns();
+  const columns = Math.min(
+    useColumns(),
+    twoAcross || items.length === 2 ? 2 : 3,
+  );
   return (
     <View style={styles.grid}>
       {items.map((listing) => (
@@ -126,7 +131,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "flex-start",
     columnGap: "2%",
-    rowGap: 20,
+    rowGap: 32,
   },
   loading: {
     paddingVertical: 45,

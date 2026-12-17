@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash, generateKeyPairSync, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
@@ -107,9 +107,18 @@ function checkSigning() {
   const otherPublicPEM = other.publicKey.export({ type: 'spki', format: 'pem' });
   const otherPair = certificates.convertKeyPairPEMToKeyPair({ privateKeyPEM: otherPrivatePEM, publicKeyPEM: otherPublicPEM });
   assert.throws(() => certificates.validateSelfSignedCertificate(parsed, otherPair), /does not match key pair public key/);
+  // Expo uses deterministic PKCS#1 v1.5. With independent keys the other
+  // signature can be outside this certificate's modulus. Forge rejects
+  // that case before checking padding. Predict the branch independently.
+  const otherSignature = sign('RSA-SHA256', message, other.privateKey);
+  assert.equal(verify('RSA-SHA256', message, other.publicKey, otherSignature), true);
+  assert.equal(verify('RSA-SHA256', message, pem.publicKeyPEM, otherSignature), false);
+  const outsideModulus = BigInt('0x' + otherSignature.toString('hex')) >= BigInt('0x' + parsed.publicKey.n.toString(16));
   assert.throws(() => signManifestString(message.toString('utf8'), {
     privateKey: otherPrivatePEM, certificateForPrivateKey: certificatePEM,
-  }), /Signature generated with private key not valid|Encryption block is invalid/);
+  }), outsideModulus
+    ? /^Error: Encrypted message is invalid\.$/
+    : /Signature generated with private key not valid|Encryption block is invalid/);
   const expired = certificates.generateSelfSignedCodeSigningCertificate({
     keyPair: restored,
     validityNotBefore: new Date(Date.now() - 3_600_000),

@@ -1,5 +1,5 @@
 import type { PublicListing } from "@pachi/contracts";
-import { useRouter } from "expo-router";
+import { Link } from "expo-router";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useState } from "react";
 import { useMarketplace } from "../api";
@@ -19,113 +19,130 @@ export function ListingCard({
   listing: PublicListing;
   returnTo: string;
 }) {
-  const router = useRouter();
   const { client } = useMarketplace();
   const { locale, t, money } = useLocale();
-  const [failed, setFailed] = useState(false);
+  const [failedUri, setFailedUri] = useState<string>();
   const cover =
     listing.media.find((media) => media.is_cover) ?? listing.media[0];
   const uri = client.mediaUrl(listing.id, cover);
+  const failed = uri === failedUri;
+  const place = locationLabel(listing);
+  const type = propertyLabel(listing.property.property_type, locale);
   return (
-    <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={`${listing.title}, ${money(listing.price.amount_minor)} XAF ${pricePeriod(listing.price, locale)}, ${locationLabel(listing)}`}
-      testID={`listing-card-${listing.id}`}
-      onPress={() =>
-        router.push({
-          pathname: "/listings/[id]",
-          params: { id: listing.id, returnTo },
-        })
-      }
-      style={({ pressed }) => [styles.card, { opacity: pressed ? 0.85 : 1 }]}
+    <Link
+      asChild
+      push
+      href={{
+        pathname: "/listings/[id]",
+        params: { id: listing.id, returnTo },
+      }}
     >
-      <View style={styles.photo}>
-        {uri && !failed ? (
-          <Image
-            key={uri}
-            source={{ uri }}
-            accessibilityLabel={listing.title}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <View style={styles.placeholder}>
-            <ArchitecturalMark size={46} />
-            <Text style={styles.photoText}>
-              {t(failed ? "imageError" : "noPhoto")}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${listing.title}, ${money(listing.price.amount_minor)} XAF ${pricePeriod(listing.price, locale)}, ${type}, ${place}`}
+        testID={`listing-card-${listing.id}`}
+        style={styles.card}
+      >
+        <View
+          style={[styles.photo, uri && !failed ? styles.cover : styles.missing]}
+        >
+          {uri && !failed ? (
+            <Image
+              key={uri}
+              source={{ uri }}
+              accessibilityLabel={listing.title}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              onError={() => setFailedUri(uri)}
+            />
+          ) : (
+            <View style={styles.placeholder}>
+              <ArchitecturalMark size={46} />
+              <Text style={styles.photoText}>
+                {t(failed ? "imageError" : "noPhoto")}
+              </Text>
+            </View>
+          )}
+          <View style={styles.purpose}>
+            <Text style={styles.purposeText}>
+              {purposeLabel(listing.purpose, locale)}
             </Text>
           </View>
-        )}
-        <View style={styles.purpose}>
-          <Text style={styles.purposeText}>
-            {purposeLabel(listing.purpose, locale)}
-          </Text>
         </View>
-      </View>
-      <View style={styles.content}>
-        <View style={styles.priceRow}>
-          <Text style={styles.price}>
-            {money(listing.price.amount_minor)}{" "}
-            <Text style={styles.currency}>XAF</Text>
-          </Text>
-          <Text style={styles.period}>
-            {pricePeriod(listing.price, locale)}
-          </Text>
-        </View>
-        <Text accessibilityRole="header" numberOfLines={2} style={styles.title}>
-          {listing.title}
-        </Text>
-        <View style={styles.location}>
-          <Icon name="pin" size={14} />
-          <Text numberOfLines={1} style={styles.locationText}>
-            {locationLabel(listing)}
-          </Text>
-        </View>
-        <View style={styles.specs}>
-          <Text style={styles.spec}>
-            {propertyLabel(listing.property.property_type, locale)}
-          </Text>
-          {listing.property.bedrooms !== null && (
-            <View style={styles.fact}>
-              <Icon name="bed" size={16} />
-              <Text style={styles.spec}>
-                {listing.property.bedrooms} {t("beds")}
-              </Text>
-            </View>
-          )}
-          {listing.property.bathrooms !== null && (
-            <View style={styles.fact}>
-              <Icon name="bath" size={16} />
-              <Text style={styles.spec}>
-                {listing.property.bathrooms} {t("baths")}
-              </Text>
-            </View>
-          )}
-          {listing.property.size_sqm !== null && (
-            <Text style={styles.spec}>
-              {Number(listing.property.size_sqm).toLocaleString(
-                locale === "fr" ? "fr-CM" : "en-CM",
-              )}{" "}
-              m²
+        <View style={styles.content}>
+          <View style={styles.priceRow}>
+            <Text style={styles.price}>
+              {money(listing.price.amount_minor)}{" "}
+              <Text style={styles.currency}>XAF</Text>
             </Text>
-          )}
+            <Text style={styles.period}>
+              {pricePeriod(listing.price, locale)}
+            </Text>
+          </View>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={styles.title}
+          >
+            {listing.title}
+          </Text>
+          <View style={styles.location}>
+            {!!place && <Icon name="pin" size={14} />}
+            <Text numberOfLines={2} style={styles.locationText}>
+              {[place, type].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+          <View style={styles.specs}>
+            {listing.property.bedrooms !== null && (
+              <View style={styles.fact}>
+                <Icon name="bed" size={16} />
+                <Text style={styles.spec}>
+                  {listing.property.bedrooms}{" "}
+                  {t(listing.property.bedrooms === 1 ? "bed" : "beds")}
+                </Text>
+              </View>
+            )}
+            {listing.property.bathrooms !== null && (
+              <View style={styles.fact}>
+                <Icon name="bath" size={16} />
+                <Text style={styles.spec}>
+                  {listing.property.bathrooms}{" "}
+                  {t(listing.property.bathrooms === 1 ? "bath" : "baths")}
+                </Text>
+              </View>
+            )}
+            {listing.property.size_sqm !== null && (
+              <View style={styles.fact}>
+                <Icon name="area" size={16} />
+                <Text style={styles.spec}>
+                  {Number(listing.property.size_sqm).toLocaleString(
+                    locale === "fr" ? "fr-CM" : "en-CM",
+                  )}{" "}
+                  m²
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </Link>
   );
 }
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.white,
-    borderRadius: 19,
+  card: { gap: 12, borderRadius: 18 },
+  photo: {
+    borderRadius: 18,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.sage,
+    backgroundColor: colors.sage,
   },
-  photo: { aspectRatio: 1.48, backgroundColor: colors.sage },
+  cover: { aspectRatio: 4 / 3 },
+  missing: {
+    minHeight: 172,
+    paddingTop: 56,
+    paddingBottom: 24,
+  },
   placeholder: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
@@ -143,10 +160,10 @@ const styles = StyleSheet.create({
   purposeText: {
     fontFamily: typography.body,
     fontWeight: "700",
-    fontSize: 11,
+    fontSize: 12,
     color: colors.forest,
   },
-  content: { padding: 17, gap: 10 },
+  content: { gap: 5, paddingHorizontal: 2 },
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -156,13 +173,13 @@ const styles = StyleSheet.create({
   price: {
     fontFamily: typography.heading,
     fontWeight: "700",
-    fontSize: 23,
+    fontSize: 22,
     lineHeight: 30,
     color: colors.forest,
     letterSpacing: -0.7,
   },
-  currency: { fontSize: 12, letterSpacing: 0 },
-  period: { fontFamily: typography.body, fontSize: 11, color: colors.muted },
+  currency: { fontSize: 13, letterSpacing: 0 },
+  period: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
   title: {
     fontFamily: typography.heading,
     fontWeight: "600",
@@ -174,23 +191,27 @@ const styles = StyleSheet.create({
   locationText: {
     flex: 1,
     fontFamily: typography.body,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 20,
     color: colors.muted,
   },
   specs: {
-    borderTopWidth: 1,
-    borderColor: colors.sage,
-    paddingTop: 13,
+    paddingTop: 3,
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
     flexWrap: "wrap",
     alignItems: "center",
   },
-  fact: { flexDirection: "row", alignItems: "center", gap: 5 },
+  fact: {
+    maxWidth: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
   spec: {
+    flexShrink: 1,
     fontFamily: typography.body,
-    fontSize: 11,
+    fontSize: 13,
     lineHeight: 18,
     color: colors.muted,
   },
