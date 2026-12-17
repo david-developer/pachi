@@ -118,12 +118,15 @@ export function ListingCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.white,
-    borderRadius: 19,
+    borderRadius: 20,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.sage,
   },
-  photo: { aspectRatio: 1.48, backgroundColor: colors.sage },
+  photo: {
+    aspectRatio: 1.32,
+    backgroundColor: colors.sage,
+    borderRadius: 18,
+    overflow: "hidden",
+  },
   placeholder: {
     flex: 1,
     alignItems: "center",
@@ -143,10 +146,10 @@ const styles = StyleSheet.create({
   purposeText: {
     fontFamily: typography.body,
     fontWeight: "700",
-    fontSize: 11,
+    fontSize: 12,
     color: colors.forest,
   },
-  content: { padding: 17, gap: 10 },
+  content: { paddingHorizontal: 14, paddingVertical: 13, gap: 6 },
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -156,13 +159,13 @@ const styles = StyleSheet.create({
   price: {
     fontFamily: typography.heading,
     fontWeight: "700",
-    fontSize: 23,
+    fontSize: 22,
     lineHeight: 30,
     color: colors.forest,
     letterSpacing: -0.7,
   },
-  currency: { fontSize: 12, letterSpacing: 0 },
-  period: { fontFamily: typography.body, fontSize: 11, color: colors.muted },
+  currency: { fontSize: 13, letterSpacing: 0 },
+  period: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
   title: {
     fontFamily: typography.heading,
     fontWeight: "600",
@@ -174,14 +177,15 @@ const styles = StyleSheet.create({
   locationText: {
     flex: 1,
     fontFamily: typography.body,
-    fontSize: 12,
+    fontSize: 13,
     lineHeight: 20,
     color: colors.muted,
   },
   specs: {
     borderTopWidth: 1,
     borderColor: colors.sage,
-    paddingTop: 13,
+    marginTop: 4,
+    paddingTop: 10,
     flexDirection: "row",
     gap: 12,
     flexWrap: "wrap",
@@ -190,8 +194,8 @@ const styles = StyleSheet.create({
   fact: { flexDirection: "row", alignItems: "center", gap: 5 },
   spec: {
     fontFamily: typography.body,
-    fontSize: 11,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
     color: colors.muted,
   },
 });
