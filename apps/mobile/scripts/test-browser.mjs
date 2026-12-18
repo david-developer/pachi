@@ -161,6 +161,64 @@ async function inquiryPanelFits(card) {
 }
 
 try {
+  for (const width of [320, 390, 768, 1440]) {
+    for (const locale of ['en', 'fr']) {
+      await check(`purpose selection and discovery prices (${locale})`, width, 'normal', async page => {
+        const fr = locale === 'fr';
+        const labels = fr ? ['Louer', 'Acheter', 'Court séjour'] : ['Rent', 'Buy', 'Short let'];
+        await page.goto(base);
+        await expect(findHome(page)).toBeVisible();
+        if (fr) await frenchToggle(page).click();
+        const list = page.getByRole('tablist', { name: fr ? 'Type d’offre' : 'Purpose' });
+        const tabs = list.getByRole('tab');
+        const field = page.getByRole('textbox', { name: fr ? 'Ville ou commune' : 'City or municipality' });
+        async function selected(index) {
+          const tab = tabs.nth(index);
+          await expect(list.getByRole('tab', { selected: true })).toHaveCount(1);
+          await expect(tab).toHaveAccessibleName(labels[index]);
+          await expect(tab).toHaveAttribute('aria-selected', 'true');
+          assert.ok((await list.ariaSnapshot()).includes(`tab "${labels[index]}" [selected]`));
+          assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(node => node.tabIndex)),
+            labels.map((_, i) => i === index ? 0 : -1));
+          const panel = page.getByRole('tabpanel', { name: labels[index] });
+          await expect(panel).toBeVisible();
+          await expect(tab).toHaveAttribute('aria-controls', await panel.getAttribute('id'));
+        }
+        await selected(0);
+        await expect(byCard(page)).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        const cards = page.locator('[data-testid^="listing-card-"]');
+        const periods = fr ? ['par mois', 'par nuit'] : ['per month', 'per night'];
+        for (const [index, period] of periods.entries()) {
+          const card = cards.nth(index);
+          const amount = card.getByText(index === 0 ? /^200\D?000$/ : /^35\D?000$/);
+          if (width !== 768) await amount.scrollIntoViewIfNeeded();
+          for (const text of [amount, card.getByText('XAF', { exact: true }), card.getByText(period, { exact: true })]) {
+            await expect(text).toBeInViewport({ ratio: 0.99 });
+          }
+        }
+        await field.focus();
+        await page.keyboard.press('Shift+Tab');
+        await expect(tabs.first()).toBeFocused();
+        for (const [key, index] of [['ArrowLeft', 2], ['ArrowRight', 0], ['End', 2], ['Home', 0], ['ArrowRight', 1]]) {
+          await page.keyboard.press(key);
+          await expect(tabs.nth(index)).toBeFocused();
+          await selected(index);
+        }
+        await page.keyboard.press('Tab');
+        await expect(field).toBeFocused();
+        await tabs.first().click();
+        await selected(0);
+        await tabs.nth(1).press('Enter');
+        await selected(1);
+        await tabs.last().press('Space');
+        await selected(2);
+        await page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true }).click();
+        await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('purpose') === 'SHORT_LET');
+      });
+    }
+  }
+
   for (const width of [390, 768, 1440]) {
     await check('connected home results details and browser history', width, 'normal', async page => {
       await page.goto(base);

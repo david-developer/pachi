@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -99,6 +100,49 @@ test("synthetic availability includes dates on or after the API's requested lowe
     [],
     "Missing availability does not satisfy a date filter",
   );
+});
+
+test("discovery photographs are distinct and restricted to the owning listing", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "pachi-media-"));
+  await writeFile(join(directory, "index.html"), "<main>Synthetic TEST</main>");
+  const server = await startPreview({ port: 0, fixturePort: null, directory });
+  try {
+    const base = `http://127.0.0.1:${server.port}/v1/public/listings`;
+    const hashes = new Set();
+    const ids = new Set();
+    for (const listing of testListings) {
+      const detail = await (await fetch(`${base}/${listing.id}`)).json();
+      assert.deepEqual(detail.media, listing.media);
+      const count =
+        listing.id === firstListingId ? 3 : listing.purpose === "SALE" ? 0 : 1;
+      assert.equal(listing.media.length, count);
+      assert.equal(
+        listing.media.filter((item) => item.is_cover).length,
+        count ? 1 : 0,
+      );
+      for (const media of listing.media) {
+        assert.ok(!ids.has(media.id));
+        ids.add(media.id);
+        const url = (id, width = 640) =>
+          `${base}/${id}/media/${media.id}/variants/${width}`;
+        const response = await fetch(url(listing.id));
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get("content-type"), "image/jpeg");
+        const hash = createHash("sha256")
+          .update(Buffer.from(await response.arrayBuffer()))
+          .digest("hex");
+        assert.ok(!hashes.has(hash), "A synthetic photograph was reused");
+        hashes.add(hash);
+        assert.equal((await fetch(url(listing.id, 1920))).status, 404);
+        const other = testListings.find((item) => item.id !== listing.id);
+        assert.equal((await fetch(url(other.id))).status, 404);
+      }
+    }
+    assert.equal(hashes.size, 7);
+  } finally {
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("loopback synthetic server serves ordinary navigation, public fixtures and denies mutations", async () => {

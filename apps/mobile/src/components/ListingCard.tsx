@@ -72,9 +72,9 @@ export function ListingCard({
         <View style={styles.content}>
           <View style={styles.priceRow}>
             <Text style={styles.price}>
-              {money(listing.price.amount_minor)}{" "}
-              <Text style={styles.currency}>XAF</Text>
+              {money(listing.price.amount_minor)}
             </Text>
+            <Text style={styles.currency}>XAF</Text>
             <Text style={styles.period}>
               {pricePeriod(listing.price, locale)}
             </Text>
@@ -129,13 +129,13 @@ export function ListingCard({
   );
 }
 const styles = StyleSheet.create({
-  card: { gap: 12, borderRadius: 18 },
+  card: { gap: 10, borderRadius: 18 },
   photo: {
     borderRadius: 18,
     overflow: "hidden",
     backgroundColor: colors.sage,
   },
-  cover: { aspectRatio: 4 / 3 },
+  cover: { aspectRatio: 3 / 2 },
   missing: {
     minHeight: 172,
     paddingTop: 56,
@@ -167,7 +167,8 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
-    gap: 8,
+    columnGap: 6,
+    rowGap: 2,
     flexWrap: "wrap",
   },
   price: {
@@ -176,9 +177,15 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 30,
     color: colors.forest,
-    letterSpacing: -0.7,
+    letterSpacing: -0.4,
+    maxWidth: "100%",
   },
-  currency: { fontSize: 13, letterSpacing: 0 },
+  currency: {
+    fontFamily: typography.body,
+    fontWeight: "700",
+    fontSize: 14,
+    color: colors.forest,
+  },
   period: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
   title: {
     fontFamily: typography.heading,

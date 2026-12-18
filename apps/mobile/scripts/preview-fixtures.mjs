@@ -6,17 +6,18 @@ import { fileURLToPath } from 'node:url';
 // Explicitly invoked local review tooling. This module is never imported by
 // Expo app code and never reads credentials, cookies, accounts or a database.
 const mobileDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const photographDirectory = resolve(mobileDirectory, '../web/tests/fixtures');
+const sharedPhotos = resolve(mobileDirectory, '../web/tests/fixtures');
+const mobilePhotos = resolve(mobileDirectory, 'tests/fixtures');
 export const privateAddressCanary = 'TEST_ONLY_PRIVATE_EXACT_ADDRESS';
 export const firstListingId = '00000000-0000-4000-8000-000000000151';
 const emptyTerms = { deposit_amount_minor: null, advance_months: null, minimum_lease_months: null, utilities_included: null, service_charge_amount_minor: null, weekly_amount_minor: null, minimum_nights: null, guest_limit: null, check_in_time: null, check_out_time: null, cleaning_fee_minor: null };
 const snapshot = [
-  { id: firstListingId, purpose: 'RENT', title: 'TEST · Bright apartment in Akwa', amount: 200000, city: 'Douala', neighborhood: 'Akwa', region: 'Littoral', bedrooms: 2, bathrooms: 2, size: '95', type: 'APARTMENT', furnishing: 'PARTLY_FURNISHED', photo: 0, terms: { deposit_amount_minor: 200000, advance_months: 3, minimum_lease_months: 12, utilities_included: false, service_charge_amount_minor: 10000 } },
-  { id: '00000000-0000-4000-8000-000000000161', purpose: 'SHORT_LET', title: 'TEST · Furnished short stay in Molyko', amount: 35000, city: 'Buea', neighborhood: 'Molyko', region: 'Southwest', bedrooms: 1, bathrooms: 1, size: '60', type: 'APARTMENT', furnishing: 'FURNISHED', photo: 1, terms: { weekly_amount_minor: 210000, minimum_nights: 2, guest_limit: 2, check_in_time: '14:00', check_out_time: '11:00', cleaning_fee_minor: 5000 } },
-  { id: '00000000-0000-4000-8000-000000000171', purpose: 'SALE', title: 'TEST · Family home for sale', amount: 65000000, city: 'Douala', neighborhood: 'Bonapriso', region: 'Littoral', bedrooms: 4, bathrooms: 3, size: '210', type: 'HOUSE', furnishing: 'UNFURNISHED', photo: null },
-  { id: '00000000-0000-4000-8000-000000000181', purpose: 'RENT', title: 'TEST · Calm apartment in Buea', amount: 125000, city: 'Buea', neighborhood: 'Bokwango', region: 'Southwest', bedrooms: 2, bathrooms: 1, size: '80', type: 'APARTMENT', furnishing: 'UNFURNISHED', photo: 2, terms: { deposit_amount_minor: 125000, advance_months: 6, minimum_lease_months: 12, utilities_included: false } },
-  { id: '00000000-0000-4000-8000-000000000191', purpose: 'RENT', title: 'TEST · Spacious home in Douala', amount: 350000, city: 'Douala', neighborhood: 'Bonamoussadi', region: 'Littoral', bedrooms: 3, bathrooms: 2, size: '150', type: 'HOUSE', furnishing: 'PARTLY_FURNISHED', photo: 0, terms: { deposit_amount_minor: 350000, advance_months: 3, minimum_lease_months: 12, utilities_included: true } },
-  { id: '00000000-0000-4000-8000-000000000201', purpose: 'SHORT_LET', title: 'TEST · Quiet guest apartment', amount: 45000, city: 'Limbe', neighborhood: 'Mile 2', region: 'Southwest', bedrooms: 2, bathrooms: 2, size: '90', type: 'APARTMENT', furnishing: 'FURNISHED', photo: 1, terms: { minimum_nights: 1, guest_limit: 4, check_in_time: '15:00', check_out_time: '10:00', cleaning_fee_minor: 8000 } },
+  { id: firstListingId, purpose: 'RENT', title: 'TEST · Bright apartment in Akwa', amount: 200000, city: 'Douala', neighborhood: 'Akwa', region: 'Littoral', bedrooms: 2, bathrooms: 2, size: '95', type: 'APARTMENT', furnishing: 'PARTLY_FURNISHED', photos: ['synthetic-apartment.jpg', 'synthetic-bedroom.jpg', 'synthetic-kitchen.jpg'].map(name => resolve(sharedPhotos, name)), terms: { deposit_amount_minor: 200000, advance_months: 3, minimum_lease_months: 12, utilities_included: false, service_charge_amount_minor: 10000 } },
+  { id: '00000000-0000-4000-8000-000000000161', purpose: 'SHORT_LET', title: 'TEST · Furnished short stay in Molyko', amount: 35000, city: 'Buea', neighborhood: 'Molyko', region: 'Southwest', bedrooms: 1, bathrooms: 1, size: '60', type: 'APARTMENT', furnishing: 'FURNISHED', photos: [resolve(mobilePhotos, 'molyko-bedroom.jpg')], terms: { weekly_amount_minor: 210000, minimum_nights: 2, guest_limit: 2, check_in_time: '14:00', check_out_time: '11:00', cleaning_fee_minor: 5000 } },
+  { id: '00000000-0000-4000-8000-000000000171', purpose: 'SALE', title: 'TEST · Family home for sale', amount: 65000000, city: 'Douala', neighborhood: 'Bonapriso', region: 'Littoral', bedrooms: 4, bathrooms: 3, size: '210', type: 'HOUSE', furnishing: 'UNFURNISHED', photos: [] },
+  { id: '00000000-0000-4000-8000-000000000181', purpose: 'RENT', title: 'TEST · Calm apartment in Buea', amount: 125000, city: 'Buea', neighborhood: 'Bokwango', region: 'Southwest', bedrooms: 2, bathrooms: 1, size: '80', type: 'APARTMENT', furnishing: 'UNFURNISHED', photos: [resolve(mobilePhotos, 'bokwango-apartment.jpg')], terms: { deposit_amount_minor: 125000, advance_months: 6, minimum_lease_months: 12, utilities_included: false } },
+  { id: '00000000-0000-4000-8000-000000000191', purpose: 'RENT', title: 'TEST · Spacious home in Douala', amount: 350000, city: 'Douala', neighborhood: 'Bonamoussadi', region: 'Littoral', bedrooms: 3, bathrooms: 2, size: '150', type: 'HOUSE', furnishing: 'PARTLY_FURNISHED', photos: [resolve(mobilePhotos, 'bonamoussadi-house.jpg')], terms: { deposit_amount_minor: 350000, advance_months: 3, minimum_lease_months: 12, utilities_included: true } },
+  { id: '00000000-0000-4000-8000-000000000201', purpose: 'SHORT_LET', title: 'TEST · Quiet guest apartment', amount: 45000, city: 'Limbe', neighborhood: 'Mile 2', region: 'Southwest', bedrooms: 2, bathrooms: 2, size: '90', type: 'APARTMENT', furnishing: 'FURNISHED', photos: [resolve(mobilePhotos, 'limbe-balcony.jpg')], terms: { minimum_nights: 1, guest_limit: 4, check_in_time: '15:00', check_out_time: '10:00', cleaning_fee_minor: 8000 } },
 ];
 export const testListings = snapshot.map((item, index) => ({
   id: item.id, purpose: item.purpose, title: item.title,
@@ -26,10 +27,11 @@ export const testListings = snapshot.map((item, index) => ({
   property: { property_type: item.type, bedrooms: item.bedrooms, bathrooms: item.bathrooms, size_sqm: item.size, furnishing: item.furnishing },
   location: { region: item.region, city: item.city, neighborhood: item.neighborhood },
   market_status: 'AVAILABLE', available_from: '2026-10-20', expires_at: '2026-11-20T00:00:00Z',
-  media: item.photo === null ? [] : [0, 1, 2].map(offset => ({ id: `00000000-0000-4000-8000-${String(152 + index * 10 + offset).padStart(12, '0')}`, is_cover: offset === 0, widths: [320, 640, 1280] })),
+  media: item.photos.map((_, offset) => ({ id: `00000000-0000-4000-8000-${String(152 + index * 10 + offset).padStart(12, '0')}`, is_cover: offset === 0, widths: item.id === firstListingId ? [320, 640, 1280] : [320, 640] })),
 }));
-const photographs = ['synthetic-apartment.jpg', 'synthetic-bedroom.jpg', 'synthetic-kitchen.jpg'];
-const mediaFiles = new Map(testListings.flatMap((listing, index) => listing.media.map((media, offset) => [media.id, photographs[(snapshot[index].photo + offset) % photographs.length]])));
+// Each media ID belongs to one listing and one photograph, including non-cover views.
+const mediaFiles = new Map(testListings.flatMap((listing, index) =>
+  listing.media.map((media, offset) => [media.id, snapshot[index].photos[offset]])));
 const scenarios = new Set(['normal', 'empty', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
@@ -103,8 +105,9 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
           return reply(request, response, 200, { ...listing, ...provider, ...(currentScenario === 'missing-photos' ? { media: [] } : {}), location: { ...listing.location, private_address: privateAddressCanary } });
         }
         const media = match[2].match(/^\/media\/([^/]+)\/variants\/(320|640|1280|1920)$/);
-        const photograph = media && listing.media.some(item => item.id === media[1]) && mediaFiles.get(media[1]);
-        if (photograph && currentScenario !== 'broken-images') return reply(request, response, 200, await readFile(resolve(photographDirectory, photograph)), 'image/jpeg');
+        const variant = media && listing.media.find(item => item.id === media[1] && item.widths.includes(Number(media[2])));
+        const photograph = variant && mediaFiles.get(variant.id);
+        if (photograph && currentScenario !== 'broken-images') return reply(request, response, 200, await readFile(photograph), 'image/jpeg');
         return reply(request, response, 404, { code: 'MEDIA_UNAVAILABLE' });
       }
       // There is no session, account, contact or mutation adapter in this server.

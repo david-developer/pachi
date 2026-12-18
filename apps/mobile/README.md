@@ -30,8 +30,12 @@ Open <http://localhost:8085>, <http://localhost:8085/listings>, or
 Navigate normally; fixtures are served over HTTP without browser interception.
 Every screen is labeled TEST and every invented listing title starts with TEST.
 This loopback-only server is read-only, has no database or account adapter, and
-uses the existing approved synthetic property photographs. Fixture scripts and
-photographs are outside the app bundle. Stop this server before browser tests.
+serves only photographs assigned to the requested listing. Akwa keeps the
+three approved shared views. Four original AI-generated TEST images under
+`tests/fixtures/` depict the Molyko bedroom, Bokwango apartment, Bonamoussadi
+house and Limbe balcony. They illustrate fictional properties only. The sale
+fixture deliberately has no photographs. Fixture scripts and photographs stay
+outside the app bundle. Stop this server before browser tests.
 
 ## Native development with the actual public API
 

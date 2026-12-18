@@ -1,8 +1,9 @@
 import type { PublicListingQuery } from "@pachi/contracts";
-import { useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useRouter } from "expo-router";
 import {
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -35,6 +36,12 @@ import {
 } from "../src/ui";
 import { useDiscovery } from "../src/useDiscovery";
 
+const purposes = [
+  ["RENT", "rent"],
+  ["SALE", "buy"],
+  ["SHORT_LET", "shortLet"],
+] as const;
+
 export default function Home() {
   const router = useRouter();
   const { client, configured } = useMarketplace();
@@ -44,6 +51,36 @@ export default function Home() {
   const listings = useDiscovery({ limit: "6" });
   const [purpose, setPurpose] =
     useState<NonNullable<PublicListingQuery["purpose"]>>("RENT");
+  const panelId = useId();
+  const tabs = useRef<(View | null)[]>([]);
+  function navigatePurpose(event: KeyboardEvent, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const count = purposes.length;
+    let next = index;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = (index + count - 1) % count;
+        break;
+      case "ArrowRight":
+        next = (index + 1) % count;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = count - 1;
+        break;
+      case " ":
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const target = purposes[next];
+    if (!target) return;
+    setPurpose(target[0]);
+    tabs.current[next]?.focus();
+  }
   const [city, setCity] = useState("");
   const [property, setProperty] = useState<
     NonNullable<PublicListingQuery["property_type"]> | ""
@@ -142,67 +179,92 @@ export default function Home() {
             </Text>
           )}
           {!split && photo}
-          <View accessibilityRole="tablist" style={styles.tabs}>
-            {(
-              [
-                ["RENT", "rent"],
-                ["SALE", "buy"],
-                ["SHORT_LET", "shortLet"],
-              ] as const
-            ).map(([value, label]) => (
-              <Pressable
-                key={value}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: purpose === value }}
-                onPress={() => setPurpose(value)}
-                style={[styles.tab, purpose === value && styles.activeTab]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    purpose === value && { color: colors.ivory },
-                  ]}
+          <View
+            accessibilityRole="tablist"
+            accessibilityLabel={t("purpose")}
+            style={styles.tabs}
+          >
+            {purposes.map(([value, label], index) => {
+              const selected = purpose === value;
+              const tabIndex: 0 | -1 = selected ? 0 : -1;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="tab"
+                  accessibilityLabel={t(label)}
+                  aria-selected={selected}
+                  {...(Platform.OS === "web" && {
+                    ref: (node: View | null) => {
+                      tabs.current[index] = node;
+                    },
+                    nativeID: panelId + value,
+                    "aria-controls": panelId,
+                    tabIndex,
+                    onKeyDown: (event: KeyboardEvent) =>
+                      navigatePurpose(event, index),
+                  })}
+                  onPress={() => setPurpose(value)}
+                  style={[styles.tab, selected && styles.activeTab]}
                 >
-                  {t(label)}
-                </Text>
-              </Pressable>
-            ))}
+                  <Text
+                    style={[
+                      styles.tabText,
+                      selected && { color: colors.ivory },
+                    ]}
+                  >
+                    {t(label)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <Field
-            label={t("city")}
-            testID="city-input"
-            value={city}
-            onChangeText={setCity}
-            placeholder={t("cityPlaceholder")}
-            error={errors.city ? t(errors.city) : undefined}
-          />
-          <View style={[styles.searchRow, width < 360 && styles.stack]}>
-            <View style={width >= 360 && styles.half}>
-              <Choice
-                label={t("propertyType")}
-                value={property}
-                options={[
-                  { value: "", label: t("anyType") },
-                  ...["HOUSE", "APARTMENT", "ROOM", "LAND", "COMMERCIAL"].map(
-                    (value) => ({ value, label: propertyLabel(value, locale) }),
-                  ),
-                ]}
-                onChange={(value) => setProperty(value as typeof property)}
-              />
+          <View
+            style={styles.fields}
+            {...(Platform.OS === "web" && {
+              role: "tabpanel" as const,
+              nativeID: panelId,
+              "aria-labelledby": panelId + purpose,
+            })}
+          >
+            <Field
+              label={t("city")}
+              testID="city-input"
+              value={city}
+              onChangeText={setCity}
+              placeholder={t("cityPlaceholder")}
+              error={errors.city ? t(errors.city) : undefined}
+            />
+            <View style={[styles.searchRow, width < 360 && styles.stack]}>
+              <View style={width >= 360 && styles.half}>
+                <Choice
+                  label={t("propertyType")}
+                  value={property}
+                  options={[
+                    { value: "", label: t("anyType") },
+                    ...["HOUSE", "APARTMENT", "ROOM", "LAND", "COMMERCIAL"].map(
+                      (value) => ({
+                        value,
+                        label: propertyLabel(value, locale),
+                      }),
+                    ),
+                  ]}
+                  onChange={(value) => setProperty(value as typeof property)}
+                />
+              </View>
+              <View style={width >= 360 && styles.half}>
+                <Field
+                  label={t("budget")}
+                  value={budget}
+                  onChangeText={setBudget}
+                  numeric
+                  placeholder={t("anyBudget")}
+                  error={errors.max_price ? t(errors.max_price) : undefined}
+                />
+              </View>
             </View>
-            <View style={width >= 360 && styles.half}>
-              <Field
-                label={t("budget")}
-                value={budget}
-                onChangeText={setBudget}
-                numeric
-                placeholder={t("anyBudget")}
-                error={errors.max_price ? t(errors.max_price) : undefined}
-              />
-            </View>
+            <Button label={t("homeSearch")} onPress={search} />
+            <Text style={styles.searchHint}>{t("cityHint")}</Text>
           </View>
-          <Button label={t("homeSearch")} onPress={search} />
-          <Text style={styles.searchHint}>{t("cityHint")}</Text>
         </View>
         {split && photo}
       </View>
@@ -252,14 +314,14 @@ export default function Home() {
 const styles = StyleSheet.create({
   page: { gap: 16 },
   discovery: { gap: 20 },
-  split: { flexDirection: "row", gap: 32, paddingVertical: 8 },
+  split: { flexDirection: "row", gap: 32 },
   search: { gap: 12 },
+  fields: { gap: 12 },
   searchSide: {
     width: "45%",
     maxWidth: 440,
     justifyContent: "center",
-    paddingVertical: 8,
-    gap: 16,
+    paddingVertical: 4,
   },
   market: { flexDirection: "row", alignItems: "center", gap: 10 },
   accent: { width: 28, height: 3, backgroundColor: colors.copper },
@@ -352,7 +414,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   latestHeading: {
-    marginTop: 8,
+    marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
