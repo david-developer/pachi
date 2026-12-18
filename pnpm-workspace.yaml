@@ -6,17 +6,13 @@ allowBuilds:
   esbuild: true
 audit:
   level: low
-  ignore:
-    - GHSA-86w9-cpqp-85rv
-    - GHSA-vfj7-8cjw-p6xm
-    - GHSA-hp3w-g68c-fv3c
 # Security fixes for transitive packages pinned by upstream tooling.
 overrides:
   'path-to-regexp@>=8.0.0 <8.4.0': 8.4.0
   'postcss@<8.5.23': 8.5.23
   'esbuild@0.18.20': 0.25.12
   'xcode>uuid': 11.1.1
-  'decode-uri-component@0.2.2': 0.5.0
+  'decode-uri-component@0.2.2': 0.5.1
   'image-size@1.2.1': 2.0.3
   # Metro 0.83.8 adapts filename inputs to the patched image-size v2 API.
   'metro@0.83.3': 0.83.8
@@ -25,3 +21,45 @@ overrides:
   # Exact Nest/Express consumers covered by security-http-compatibility.test.mjs.
   'express@5.2.1>body-parser': 2.4.0
   '@nestjs/platform-express@11.2.6>multer': 2.5.0
+  'express@5.2.1>qs': 6.16.2
+  'body-parser@2.4.0>qs': 6.16.2
+  # Released Forge patch stays within both Expo consumers' ^1.3.3 range.
+  '@expo/cli@55.0.11>node-forge': 1.4.5
+  '@expo/code-signing-certificates@0.0.6>node-forge': 1.4.5
+  # Complete Expo #52602 backports remove the only deepmerge imports.
+  '@expo/config@12.0.14>deepmerge': '-'
+  '@expo/config@55.0.21>deepmerge': '-'
+  # Glob 15 uses iterators. See the CLI, rimraf and test-exclude adapters below.
+  '@expo/cli@55.0.11>glob': 15.0.5
+  '@expo/config@12.0.14>glob': 15.0.5
+  '@expo/config@55.0.21>glob': 15.0.5
+  '@expo/config-plugins@54.0.5>glob': 15.0.5
+  '@expo/config-plugins@55.0.11>glob': 15.0.5
+  '@expo/metro-config@55.0.8>glob': 15.0.5
+  # Expo #53091 filesystem discovery backport removes this import.
+  '@expo/fingerprint@0.16.5>glob': '-'
+  # Compatible logger-redaction fix; all 16 installed parent ranges verified.
+  '@smithy/core@3.35.0': 3.38.1
+  # Actual project-service matcher API verified; no makeRe consumer in this parent.
+  '@typescript-eslint/typescript-estree@8.44.0>minimatch': 11.0.13
+  '@expo/fingerprint@0.16.5>minimatch': 11.0.13
+  '@react-native/codegen@0.83.0>glob': 15.0.5
+  '@react-native/codegen@0.83.10>glob': 15.0.5
+  'react-native@0.83.0>glob': 15.0.5
+  'rimraf@3.0.2>glob': 15.0.5
+  'test-exclude@6.0.0>glob': 15.0.5
+  'css-select@5.2.2>css-what': 8.1.0
+  'cross-spawn@>=7 <7.1.2': 7.1.2
+  'semver@>=6 <6.3.2': 6.3.2
+  'semver@>=7 <7.8.6': 7.8.6
+  'ws@>=7 <7.5.15': 7.5.15
+  'ws@>=8 <8.23.3': 8.23.3
+  'terser@>=5 <5.51.3': 5.51.4
+patchedDependencies:
+  '@expo/cli@55.0.11': patches/@expo__cli@55.0.11.patch
+  rimraf@3.0.2: patches/rimraf@3.0.2.patch
+  test-exclude@6.0.0: patches/test-exclude@6.0.0.patch
+  '@expo/config@12.0.14': patches/@expo__config@12.0.14.patch
+  '@expo/config@55.0.21': patches/@expo__config@55.0.21.patch
+  '@expo/fingerprint@0.16.5': patches/@expo__fingerprint@0.16.5.patch
+  query-string@7.1.3: patches/query-string@7.1.3.patch
