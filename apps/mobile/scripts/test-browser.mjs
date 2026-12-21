@@ -161,11 +161,215 @@ async function inquiryPanelFits(card) {
 }
 
 try {
+  const lastSearch = () => new URLSearchParams(preview.requests.findLast(r => r.path === '/v1/public/listings')?.query);
+  const homeTab = (page, name) => page.getByRole('tab', { name, exact: true });
+  const screenshot = async (page, name) => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].map(image => image.decode().catch(() => undefined)));
+    });
+    await page.screenshot({ path: resolve(evidenceDirectory, name + '.png'), animations: 'disabled' });
+  };
+  const checkTargets = async root => {
+    const small = await root.locator('[role="button"],[role="tab"],[role="radio"],[role="link"],input').evaluateAll(nodes => nodes.filter(node => {
+      const box = node.getBoundingClientRect();
+      return box.width && box.height && (box.width < 44 || box.height < 44);
+    }).map(node => node.getAttribute('aria-label')));
+    assert.deepEqual(small, [], 'All interactive areas measure at least 44 × 44');
+  };
+  for (const width of [320, 390]) {
+    for (const locale of ['en', 'fr']) {
+      await check(`city rows, complete prices and city search (${locale})`, width, 'normal', async page => {
+        const fr = locale === 'fr';
+        const key = locale + '-' + width;
+        await page.setViewportSize({ width, height: width === 320 ? 760 : 844 });
+        await page.goto(base);
+        await expect(cardLinks(page)).toHaveCount(6);
+        assert.deepEqual(Object.fromEntries(lastSearch()), { limit: '6' });
+        if (fr) await frenchToggle(page).click();
+        await expect(homeTab(page, fr ? 'Tout' : 'All')).toHaveAttribute('aria-selected', 'true');
+        await checkTargets(page);
+        const nav = page.getByTestId('home-navigation');
+        await expect(nav.getByRole('button').first()).toHaveAttribute('aria-current', 'page');
+        await expect(nav.getByRole('button').last()).not.toHaveAttribute('aria-current', 'page');
+        const douala = page.getByTestId('city-row-Douala');
+        const buea = page.getByTestId('city-row-Buea');
+        const limbe = page.getByTestId('city-row-Limbe');
+        await expect(douala.getByRole('link')).toHaveCount(3);
+        await expect(buea.getByRole('link')).toHaveCount(2);
+        await expect(limbe.getByRole('link')).toHaveCount(1);
+        await expect(douala.getByRole('link').nth(1)).toHaveAccessibleName(/Spacious home/);
+        await expect(douala.getByRole('link').last()).toHaveAccessibleName(/Family home for sale/);
+        await screenshot(page, 'discovery-' + key);
+        const top = (await nav.boundingBox()).y;
+        const boxes = await cardLinks(page).evaluateAll(nodes => nodes.map(node => {
+          const { x, y, right, bottom } = node.getBoundingClientRect();
+          return { x, y, right, bottom, text: node.innerText };
+        }));
+        assert.ok(Math.abs(boxes[0].y - (width === 390 ? 218 : 213)) <= 5);
+        const complete = boxes.filter(box => box.x >= 0 && box.right <= width && box.bottom < top);
+        assert.ok(complete.length >= (width === 390 ? 4 : 2));
+        for (const box of complete) assert.match(box.text.replace(/\s+/g, ' '), fr ? /XAF par (mois|nuit)/ : /XAF per (month|night)/);
+        await douala.getByRole('link').nth(1).focus();
+        await page.keyboard.press('Tab');
+        await expect(douala.getByRole('link').last()).toBeFocused();
+        await expect(douala.getByRole('link').last()).toBeInViewport({ ratio: 0.99 });
+        assert.ok(await douala.evaluate(el => el.scrollLeft > 0));
+        assert.equal(await buea.evaluate(el => el.scrollLeft), 0);
+        await expect(douala.getByRole('link').last()).toContainText(fr ? 'XAF prix total' : 'XAF total price');
+        await screenshot(page, 'discovery-sale-' + key);
+        await limbe.getByRole('link').first().scrollIntoViewIfNeeded();
+        const single = await limbe.getByRole('link').first().boundingBox();
+        assert.ok(single.width >= width - 40 && single.y + single.height <= top);
+        await nav.getByRole('button').first().click();
+        await homeTab(page, fr ? 'Louer' : 'Rent').click();
+        await expect(cardLinks(page)).toHaveCount(3);
+        assert.equal(lastSearch().get('purpose'), 'RENT');
+        await expect(limbe).toHaveCount(0);
+        await screenshot(page, 'discovery-rent-' + key);
+        await page.getByRole('button', { name: /Douala$/ }).click();
+        await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('purpose') === 'RENT' && url.searchParams.get('city') === 'Douala' && !url.searchParams.has('limit'));
+        await expect(cardLinks(page)).toHaveCount(2);
+        await page.goBack();
+        await expect(homeTab(page, fr ? 'Louer' : 'Rent')).toHaveAttribute('aria-selected', 'true');
+        await byCard(page).click();
+        await expect(page.getByRole('heading', { name: fixtureTitle })).toBeVisible();
+        await page.getByRole('button', { name: fr ? 'Retour' : 'Back', exact: true }).click();
+        await expect(homeTab(page, fr ? 'Louer' : 'Rent')).toHaveAttribute('aria-selected', 'true');
+        await homeTab(page, fr ? 'Acheter' : 'Buy').click();
+        await expect(cardLinks(page)).toHaveCount(1);
+        assert.equal(lastSearch().get('purpose'), 'SALE');
+        await screenshot(page, 'discovery-buy-' + key);
+        await homeTab(page, fr ? 'Court séjour' : 'Short let').click();
+        await expect(cardLinks(page)).toHaveCount(2);
+        assert.equal(lastSearch().get('purpose'), 'SHORT_LET');
+        await nav.getByRole('button').nth(1).click();
+        await expect(page).toHaveURL(base + '/listings');
+        await expect(cardLinks(page)).toHaveCount(2);
+        assert.equal(lastSearch().has('purpose'), false);
+      });
+    }
+  }
+  for (const locale of ['en', 'fr']) {
+    await check(`search sheet draft, focus, validation and route (${locale})`, 390, 'normal', async page => {
+      const fr = locale === 'fr';
+      await page.goto(base);
+      await expect(cardLinks(page)).toHaveCount(6);
+      if (fr) await frenchToggle(page).click();
+      const name = fr ? 'Trouver un logement' : 'Find a home';
+      const search = page.getByRole('button', { name, exact: true });
+      const dialog = page.getByRole('dialog', { name });
+      const close = dialog.getByRole('button', { name: fr ? 'Fermer' : 'Close', exact: true });
+      const rent = dialog.getByRole('radio', { name: fr ? 'Louer' : 'Rent' });
+      const cityInput = dialog.getByRole('textbox').first();
+      const budget = dialog.getByRole('textbox').last();
+      await search.press('Enter');
+      await expect(close).toBeFocused();
+      await checkTargets(dialog);
+      await screenshot(page, 'discovery-sheet-' + locale);
+      await dialog.getByRole('radio').first().press('ArrowRight');
+      await expect(rent).toHaveAttribute('aria-checked', 'true');
+      await cityInput.fill('Buea');
+      await page.keyboard.press('Escape');
+      await expect(search).toBeFocused();
+      await search.click();
+      await expect(cityInput).toHaveValue('');
+      await expect(dialog.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
+      await rent.click();
+      await budget.fill('500');
+      await dialog.getByRole('button', { name: fr ? 'Effacer' : 'Clear all' }).click();
+      await expect(budget).toHaveValue('');
+      await expect(dialog.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
+      await close.click();
+      await expect(search).toBeFocused();
+      await search.click();
+      await rent.click();
+      await dialog.getByRole('button', { name: 'Douala' }).click();
+      await expect(cityInput).toHaveValue('Douala');
+      await expect(budget).toHaveAccessibleName(fr ? /mensuel/ : /Monthly/);
+      const before = preview.requests.length;
+      await budget.fill('350000.5');
+      await search.click();
+      await expect(dialog.getByRole('alert')).toHaveText(fr ? /entier/ : /whole/);
+      assert.equal(preview.requests.slice(before).filter(r => r.path === '/v1/public/listings').length, 0);
+      await screenshot(page, 'discovery-invalid-' + locale);
+      await budget.fill('350000');
+      await screenshot(page, 'discovery-budget-' + locale);
+      await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Appartement' : 'Apartment');
+      await expect(dialog).toBeVisible();
+      await search.click();
+      await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('max_price') === '350000');
+      await expect(cardLinks(page)).toHaveCount(1);
+      assert.deepEqual(Object.fromEntries(lastSearch()), { city: 'Douala', purpose: 'RENT', property_type: 'APARTMENT', max_price: '350000' });
+      await screenshot(page, 'discovery-filtered-' + locale);
+      await page.goBack();
+      await search.click();
+      await expect(budget).toHaveValue('350000');
+      await expect(cityInput).toHaveValue('Douala');
+      await expect(rent).toHaveAttribute('aria-checked', 'true');
+      await budget.fill('0');
+      await search.click();
+      await expect(page.getByText(fr ? /Aucun bien ne correspond/ : /No places match/)).toBeVisible();
+      await expect(cardLinks(page)).toHaveCount(0);
+      assert.equal(lastSearch().get('max_price'), '0');
+      await screenshot(page, 'discovery-none-' + locale);
+    });
+  }
+  for (const scenario of ['fail-once', 'empty', 'broken-images']) {
+    await check('phone feed handles ' + scenario, 390, scenario, async page => {
+      await page.goto(base);
+      if (scenario === 'broken-images') {
+        await expect(byCard(page).getByText('Photo unavailable')).toBeVisible();
+        await expect(byCard(page)).toContainText('200,000 XAF per month');
+      } else {
+        await expect(page.getByText(scenario === 'empty' ? /on its way/ : /load the latest/)).toBeVisible();
+        await expect(cardLinks(page)).toHaveCount(0);
+      }
+      await screenshot(page, 'discovery-' + scenario);
+      if (scenario === 'fail-once') {
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(cardLinks(page)).toHaveCount(6);
+        await screenshot(page, 'discovery-recovered');
+      }
+    });
+  }
+  await check('older purpose response cannot replace the new selection', 390, 'slow-rent', async page => {
+    await page.goto(base + '/?purpose=RENT');
+    await expect.poll(() => lastSearch().get('purpose')).toBe('RENT');
+    await homeTab(page, 'Buy').click();
+    await expect(cardLinks(page)).toHaveCount(1);
+    await page.waitForTimeout(1300);
+    await expect(cardLinks(page)).toHaveCount(1);
+    await expect(cardLinks(page)).toHaveAccessibleName(/Family home for sale/);
+    await homeTab(page, 'All').click();
+    await expect(cardLinks(page)).toHaveCount(6);
+    assert.equal(lastSearch().has('purpose'), false);
+  });
+  await check('long French public areas and short keyboard viewport', 320, 'long-area', async page => {
+    await page.goto(base);
+    await expect(cardLinks(page)).toHaveCount(6);
+    await frenchToggle(page).click();
+    await expect(byCard(page)).toContainText('bibliothèque municipale');
+    await page.addStyleTag({ content: '[dir="auto"] { font-size: 150% !important; line-height: 1.4 !important }' });
+    await screenshot(page, 'discovery-large-fr');
+    await page.getByRole('button', { name: 'Trouver un logement' }).click();
+    await page.setViewportSize({ width: 320, height: 420 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('textbox').last().fill('1234567');
+    await dialog.getByRole('button', { name: 'Trouver un logement' }).scrollIntoViewIfNeeded();
+    await screenshot(page, 'discovery-short-fr');
+    await dialog.getByRole('button', { name: 'Trouver un logement' }).click();
+    await expect(page).toHaveURL(/max_price=1234567/);
+  });
+
   for (const width of [320, 390, 768, 1440]) {
     for (const locale of ['en', 'fr']) {
       await check(`purpose selection and discovery prices (${locale})`, width, 'normal', async page => {
         const fr = locale === 'fr';
+        const phone = width < 768;
         const labels = fr ? ['Louer', 'Acheter', 'Court séjour'] : ['Rent', 'Buy', 'Short let'];
+        if (phone) labels.unshift(fr ? 'Tout' : 'All');
+        const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
         await page.goto(base);
         await expect(findHome(page)).toBeVisible();
         if (fr) await frenchToggle(page).click();
@@ -190,30 +394,47 @@ try {
         const cards = page.locator('[data-testid^="listing-card-"]');
         const periods = fr ? ['par mois', 'par nuit'] : ['per month', 'per night'];
         for (const [index, period] of periods.entries()) {
-          const card = cards.nth(index);
+          const card = phone ? (index === 0 ? byCard(page) : page.getByRole('link', { name: /Furnished short stay/ })) : cards.nth(index);
+          if (phone) {
+            const line = card.getByText(new RegExp((index === 0 ? '200\\D?000' : '35\\D?000') + ' XAF ' + period.replace(' ', '\\s')));
+            await expect(line).toBeInViewport({ ratio: 0.99 });
+            continue;
+          }
           const amount = card.getByText(index === 0 ? /^200\D?000$/ : /^35\D?000$/);
           if (width !== 768) await amount.scrollIntoViewIfNeeded();
           for (const text of [amount, card.getByText('XAF', { exact: true }), card.getByText(period, { exact: true })]) {
             await expect(text).toBeInViewport({ ratio: 0.99 });
           }
         }
-        await field.focus();
-        await page.keyboard.press('Shift+Tab');
+        if (phone) {
+          await search.focus();
+          await page.keyboard.press('Tab');
+        } else {
+          await field.focus();
+          await page.keyboard.press('Shift+Tab');
+        }
         await expect(tabs.first()).toBeFocused();
-        for (const [key, index] of [['ArrowLeft', 2], ['ArrowRight', 0], ['End', 2], ['Home', 0], ['ArrowRight', 1]]) {
+        for (const [key, index] of [['ArrowLeft', labels.length - 1], ['ArrowRight', 0], ['End', labels.length - 1], ['Home', 0], ['ArrowRight', 1]]) {
           await page.keyboard.press(key);
           await expect(tabs.nth(index)).toBeFocused();
           await selected(index);
+          await expect(tabs.nth(index)).toBeInViewport({ ratio: 0.99 });
         }
+        if (phone) await expect(byCard(page)).toBeVisible();
         await page.keyboard.press('Tab');
-        await expect(field).toBeFocused();
+        if (phone) await expect(page.getByRole('button', { name: /Douala$/ }).first()).toBeFocused();
+        else await expect(field).toBeFocused();
         await tabs.first().click();
         await selected(0);
         await tabs.nth(1).press('Enter');
         await selected(1);
         await tabs.last().press('Space');
-        await selected(2);
-        await page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true }).click();
+        await selected(labels.length - 1);
+        if (phone) {
+          await search.click();
+          await expect(page.getByRole('radio', { name: labels.at(-1), checked: true })).toBeInViewport({ ratio: 0.99 });
+        }
+        await search.click();
         await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('purpose') === 'SHORT_LET');
       });
     }
@@ -223,9 +444,10 @@ try {
     await check('connected home results details and browser history', width, 'normal', async page => {
       await page.goto(base);
       await expect(findHome(page)).toBeVisible();
-      await expect(page.getByText(/synthetic TEST/i).first()).toBeVisible();
+      await expect(page.getByText(width < 768 ? /TEST · Sample listings/ : /synthetic TEST/i).first()).toBeVisible();
       await expect(byCard(page)).toBeVisible();
-      const featured = page.getByTestId('featured-listing');
+      const featured = width < 768 ? byCard(page) : page.getByTestId('featured-listing');
+      if (width < 768) await expect(page.getByTestId('featured-listing')).toHaveCount(0);
       await expect(featured).toHaveAccessibleName(/TEST · Bright apartment in Akwa, 200,000 XAF per month/);
       await expect(byCard(page)).toHaveAccessibleName(/TEST · Bright apartment in Akwa, 200,000 XAF per month, Apartment, Akwa, Douala/);
       await capture(page, `homepage-${width}`);
@@ -240,6 +462,10 @@ try {
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
       await page.goBack();
       await expect(findHome(page)).toBeVisible();
+      if (width < 768) {
+        await findHome(page).click();
+        await page.getByRole('radio', { name: 'Rent', exact: true }).click();
+      }
       await city(page).fill('Douala');
       await findHome(page).click();
       await expect(resultsHeading(page)).toBeVisible();
@@ -308,9 +534,15 @@ try {
       await expect(page.getByRole('button', { name: 'Find a home', exact: true })).toHaveCount(0);
       await expect(englishToggle(page)).toBeVisible();
       await expect(cardLinks(page).first()).toBeVisible();
-      await expect(page.getByTestId('featured-listing')).toHaveAccessibleName(/XAF par mois/);
-      await expect(page.getByText('1 chambre', { exact: true })).toBeVisible();
-      await expect(page.getByText('1 salle de bain', { exact: true })).toBeVisible();
+      if (width < 768) {
+        await expect(byCard(page)).toHaveAccessibleName(/XAF par mois/);
+        await expect(page.getByRole('link', { name: /Furnished short stay/ })).toHaveAccessibleName(/1 chambre, 1 salle de bain/);
+      } else {
+        await expect(page.getByTestId('featured-listing')).toHaveAccessibleName(/XAF par mois/);
+        const molyko = page.getByRole('link', { name: /Furnished short stay/ });
+        await expect(molyko.getByText('1 chambre', { exact: true })).toBeVisible();
+        await expect(molyko.getByText('1 salle de bain', { exact: true })).toBeVisible();
+      }
       await capture(page, `homepage-fr-${width}`);
       await byCard(page).click();
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
@@ -532,7 +764,13 @@ try {
   await check('narrow 320px screens retain connected touch navigation', 320, 'normal', async page => {
     await page.goto(base);
     await expect(findHome(page)).toBeVisible();
+    // Keep the lower Home frame at a phone height even with the compact feed.
+    await page.setViewportSize({ width: 320, height: 760 });
+    await expect(cardLinks(page)).toHaveCount(6);
     await capture(page, 'homepage-320');
+    await page.setViewportSize({ width: 320, height: 1000 });
+    await findHome(page).click();
+    await page.getByRole('radio', { name: 'Rent', exact: true }).click();
     await city(page).fill('Douala');
     await findHome(page).click();
     await expect(byCard(page)).toBeVisible();
@@ -636,7 +874,7 @@ try {
     await page.goto(base);
     await expect(byCard(page).getByText('No photo available', { exact: true })).toBeVisible();
     await expect(page.getByTestId('featured-listing')).toHaveCount(0);
-    await page.getByRole('button', { name: /^See all/ }).click();
+    await page.getByRole('button', { name: 'All listings', exact: true }).click();
     await expect(resultsHeading(page)).toBeVisible();
     await page.goto(`${base}/listings/${firstListingId}`);
     await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
@@ -646,6 +884,7 @@ try {
   await check('keyboard controls are labelled and touch targets meet 44px', 390, 'normal', async page => {
     await page.goto(base);
     await expect(findHome(page)).toBeVisible();
+    await findHome(page).click();
     await city(page).focus();
     await expect(city(page)).toBeFocused();
     const box = await findHome(page).boundingBox();
@@ -655,6 +894,8 @@ try {
     await page.keyboard.press('Tab');
     const focusVisible = await page.evaluate(() => document.activeElement && document.activeElement !== document.body);
     assert.ok(focusVisible, 'Keyboard focus remains in labelled controls');
+    await page.keyboard.press('Escape');
+    await expect(findHome(page)).toBeFocused();
     await byCard(page).focus();
     await expect(byCard(page)).toBeFocused();
     await page.keyboard.press('Enter');

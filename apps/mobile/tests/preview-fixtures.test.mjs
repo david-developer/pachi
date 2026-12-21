@@ -211,3 +211,18 @@ test("loopback synthetic server serves ordinary navigation, public fixtures and 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("Home receives the requested sample in service order without changing results pagination", () => {
+  const feed = searchFixture(new URLSearchParams({ limit: "6" }));
+  assert.deepEqual(feed.items, testListings);
+  assert.equal(feed.items.length, 6);
+  assert.equal(new Set(feed.items.map((item) => item.id)).size, 6);
+  assert.equal(
+    feed.items.filter((item) => item.location.city === "Douala").length,
+    3,
+  );
+  assert.equal(
+    searchFixture(new URLSearchParams()).next_cursor,
+    "test-offset-2",
+  );
+});

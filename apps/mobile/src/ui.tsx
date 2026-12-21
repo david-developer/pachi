@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   type StyleProp,
   type ViewStyle,
+  type TextStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -165,7 +166,10 @@ export function Notice({
     </View>
   );
 }
+type FieldAppearance = { label: TextStyle; input: TextStyle & ViewStyle };
 export function Field({
+  appearance,
+  leadingIcon,
   label,
   value,
   onChangeText,
@@ -176,32 +180,51 @@ export function Field({
   maxLength = 120,
 }: {
   label: string;
+  appearance?: FieldAppearance;
   value: string;
   onChangeText: (v: string) => void;
+  leadingIcon?: IconName;
   placeholder?: string | undefined;
   error?: string | undefined;
   numeric?: boolean;
   testID?: string;
   maxLength?: number;
 }) {
+  const input = (
+    <TextInput
+      testID={testID}
+      accessibilityLabel={label}
+      accessibilityHint={error}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={colors.muted}
+      inputMode={numeric ? "numeric" : "text"}
+      keyboardType={numeric ? "number-pad" : "default"}
+      autoCapitalize="none"
+      autoCorrect={false}
+      maxLength={numeric ? 16 : maxLength}
+      style={[
+        s.input,
+        appearance?.input,
+        leadingIcon && { paddingLeft: 41 },
+        error && { borderColor: colors.error },
+      ]}
+    />
+  );
   return (
     <View style={s.field}>
-      <Text style={s.label}>{label}</Text>
-      <TextInput
-        testID={testID}
-        accessibilityLabel={label}
-        accessibilityHint={error}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        inputMode={numeric ? "numeric" : "text"}
-        keyboardType={numeric ? "number-pad" : "default"}
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxLength={numeric ? 16 : maxLength}
-        style={[s.input, error && { borderColor: colors.error }]}
-      />
+      <Text style={[s.label, appearance?.label]}>{label}</Text>
+      {leadingIcon ? (
+        <View style={{ justifyContent: "center" }}>
+          {input}
+          <View pointerEvents="none" style={{ position: "absolute", left: 14 }}>
+            <Icon name={leadingIcon} color={colors.muted} size={19} />
+          </View>
+        </View>
+      ) : (
+        input
+      )}
       {error && (
         <Text accessibilityRole="alert" style={s.error}>
           {error}
@@ -211,6 +234,7 @@ export function Field({
   );
 }
 export function Choice({
+  appearance,
   label,
   value,
   options,
@@ -218,6 +242,7 @@ export function Choice({
   testID,
 }: {
   label: string;
+  appearance?: FieldAppearance;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
@@ -228,7 +253,7 @@ export function Choice({
   const { t } = useLocale();
   return (
     <View style={s.field}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={[s.label, appearance?.label]}>{label}</Text>
       <Pressable
         testID={testID}
         accessibilityRole="button"
@@ -238,10 +263,17 @@ export function Choice({
         style={({ pressed }) => [
           s.input,
           s.choice,
+          appearance?.input,
           { opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <Text style={[s.body, { flex: 1 }]}>
+        <Text
+          style={[
+            s.body,
+            { flex: 1 },
+            appearance && { color: appearance.input.color },
+          ]}
+        >
           {options.find((o) => o.value === value)?.label ?? value}
         </Text>
         <Icon name="chevron" size={16} />

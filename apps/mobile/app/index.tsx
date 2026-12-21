@@ -1,5 +1,5 @@
 import type { PublicListingQuery } from "@pachi/contracts";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useState } from "react";
 import { Link, useRouter } from "expo-router";
 import {
   Image,
@@ -34,6 +34,8 @@ import {
   Icon,
   typography,
 } from "../src/ui";
+import { PhoneHome } from "../src/components/home/PhoneHome";
+import { usePurposeTabs } from "../src/components/home/usePurposeTabs";
 import { useDiscovery } from "../src/useDiscovery";
 
 const purposes = [
@@ -43,44 +45,20 @@ const purposes = [
 ] as const;
 
 export default function Home() {
+  const { width } = useWindowDimensions();
+  return width < 768 ? <PhoneHome /> : <WideHome />;
+}
+
+function WideHome() {
   const router = useRouter();
   const { client, configured } = useMarketplace();
   const { t, locale, money } = useLocale();
   const { width } = useWindowDimensions();
-  const split = width >= 768;
   const listings = useDiscovery({ limit: "6" });
   const [purpose, setPurpose] =
     useState<NonNullable<PublicListingQuery["purpose"]>>("RENT");
   const panelId = useId();
-  const tabs = useRef<(View | null)[]>([]);
-  function navigatePurpose(event: KeyboardEvent, index: number) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const count = purposes.length;
-    let next = index;
-    switch (event.key) {
-      case "ArrowLeft":
-        next = (index + count - 1) % count;
-        break;
-      case "ArrowRight":
-        next = (index + 1) % count;
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = count - 1;
-        break;
-      case " ":
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    const target = purposes[next];
-    if (!target) return;
-    setPurpose(target[0]);
-    tabs.current[next]?.focus();
-  }
+  const tabProps = usePurposeTabs(panelId, purposes, purpose, setPurpose);
   const [city, setCity] = useState("");
   const [property, setProperty] = useState<
     NonNullable<PublicListingQuery["property_type"]> | ""
@@ -110,7 +88,7 @@ export default function Home() {
       router.push(`/listings?${serializeQuery(result.query)}`);
   };
   // Link forwards its child style through a slot, which expects one object.
-  const photoStyle = StyleSheet.flatten([styles.hero, split && styles.side]);
+  const photoStyle = StyleSheet.flatten([styles.hero, styles.side]);
   const photo =
     hero && failedPhoto !== hero && heroListing ? (
       <Link
@@ -150,11 +128,11 @@ export default function Home() {
           </View>
         </Pressable>
       </Link>
-    ) : split ? (
+    ) : (
       <View style={[styles.hero, styles.side, styles.placeholder]}>
         <ArchitecturalMark size={168} reversed />
       </View>
-    ) : null;
+    );
   return (
     <Screen
       contentStyle={styles.page}
@@ -162,23 +140,20 @@ export default function Home() {
       refreshing={false}
     >
       <DiscoveryHeader />
-      <View style={[styles.discovery, split && styles.split]}>
-        <View style={[styles.search, split && styles.searchSide]}>
+      <View style={[styles.discovery, styles.split]}>
+        <View style={[styles.search, styles.searchSide]}>
           <View style={styles.market}>
             <View style={styles.accent} />
             <Text style={styles.regions}>
               {t("country")} · {t("regions")}
             </Text>
           </View>
-          {(split || !photo) && (
-            <Text
-              accessibilityRole="header"
-              style={[styles.heroTitle, width >= 1000 && styles.largeTitle]}
-            >
-              {t("homeTitle")}
-            </Text>
-          )}
-          {!split && photo}
+          <Text
+            accessibilityRole="header"
+            style={[styles.heroTitle, width >= 1000 && styles.largeTitle]}
+          >
+            {t("homeTitle")}
+          </Text>
           <View
             accessibilityRole="tablist"
             accessibilityLabel={t("purpose")}
@@ -186,24 +161,11 @@ export default function Home() {
           >
             {purposes.map(([value, label], index) => {
               const selected = purpose === value;
-              const tabIndex: 0 | -1 = selected ? 0 : -1;
               return (
                 <Pressable
                   key={value}
-                  accessibilityRole="tab"
                   accessibilityLabel={t(label)}
-                  aria-selected={selected}
-                  {...(Platform.OS === "web" && {
-                    ref: (node: View | null) => {
-                      tabs.current[index] = node;
-                    },
-                    nativeID: panelId + value,
-                    "aria-controls": panelId,
-                    tabIndex,
-                    onKeyDown: (event: KeyboardEvent) =>
-                      navigatePurpose(event, index),
-                  })}
-                  onPress={() => setPurpose(value)}
+                  {...tabProps(index)}
                   style={[styles.tab, selected && styles.activeTab]}
                 >
                   <Text
@@ -234,8 +196,8 @@ export default function Home() {
               placeholder={t("cityPlaceholder")}
               error={errors.city ? t(errors.city) : undefined}
             />
-            <View style={[styles.searchRow, width < 360 && styles.stack]}>
-              <View style={width >= 360 && styles.half}>
+            <View style={styles.searchRow}>
+              <View style={styles.half}>
                 <Choice
                   label={t("propertyType")}
                   value={property}
@@ -251,7 +213,7 @@ export default function Home() {
                   onChange={(value) => setProperty(value as typeof property)}
                 />
               </View>
-              <View style={width >= 360 && styles.half}>
+              <View style={styles.half}>
                 <Field
                   label={t("budget")}
                   value={budget}
@@ -266,7 +228,7 @@ export default function Home() {
             <Text style={styles.searchHint}>{t("cityHint")}</Text>
           </View>
         </View>
-        {split && photo}
+        {photo}
       </View>
       <View style={styles.latestHeading}>
         <Text accessibilityRole="header" style={styles.latest}>
@@ -404,7 +366,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   searchRow: { flexDirection: "row", gap: 12 },
-  stack: { flexDirection: "column" },
   half: { flex: 1, minWidth: 0 },
   searchHint: {
     fontFamily: typography.body,

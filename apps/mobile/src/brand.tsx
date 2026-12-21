@@ -3,16 +3,18 @@ import { View } from "react-native";
 // Exact path geometry from the owner-selected web wordmark; no new logo design.
 export function Brand({
   compact = false,
+  width,
   reversed = false,
 }: {
   compact?: boolean;
+  width?: number;
   reversed?: boolean;
 }) {
   return (
     <View accessibilityLabel="Pachi" accessibilityRole="image">
       <Svg
-        width={compact ? 100 : 128}
-        height={compact ? 30 : 36}
+        width={width ?? (compact ? 100 : 128)}
+        height={width ? width * (208 / 752) : compact ? 30 : 36}
         viewBox="256 316 752 208"
         aria-hidden
       >

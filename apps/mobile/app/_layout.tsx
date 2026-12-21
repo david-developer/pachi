@@ -1,19 +1,31 @@
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { useFonts } from "expo-font";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { LocaleProvider, useLocale } from "../src/locale";
 import { MarketplaceProvider, useMarketplace } from "../src/api";
 import { useReducedMotion } from "../src/useReducedMotion";
 import { colors } from "../src/ui";
 function AppStack() {
   const reducedMotion = useReducedMotion();
+  const { width } = useWindowDimensions();
+  const pathname = usePathname();
+  const phoneHome = width < 768 && pathname === "/";
   const { isTestPreview } = useMarketplace();
   const { t } = useLocale();
   return (
     <View style={styles.root}>
-      <SafeAreaView edges={["top"]} style={styles.top}>
-        {isTestPreview && (
+      <SafeAreaView
+        edges={["top"]}
+        style={[styles.top, phoneHome && styles.homeTop]}
+      >
+        {isTestPreview && !phoneHome && (
           <View style={styles.banner}>
             <Text style={styles.testTitle}>{t("testLabel")}</Text>
             <Text style={styles.testText}>{t("testDescription")}</Text>
@@ -57,6 +69,7 @@ export default function RootLayout() {
 }
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ivory },
+  homeTop: { backgroundColor: "#ECECE9" },
   top: { backgroundColor: colors.ivory },
   loader: {
     flex: 1,

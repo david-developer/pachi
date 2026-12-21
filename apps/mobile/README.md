@@ -14,6 +14,21 @@ retains sign-in, phone, CSRF, idempotency and block checks; viewing requests sta
 from its conversation. No inquiry or viewing is submitted by the mobile card.
 Without valid configuration, the controls are disabled with an explanation.
 
+## Phone Home
+
+Below 768 logical pixels the first screen shows a mixed public sample grouped
+by city. All omits purpose. Rent, Buy and Short let request their respective
+public feeds. A city opens the full results for that city and purpose. All
+listings opens unfiltered results. Find a home edits a draft in a sheet. Close,
+Escape or native back discards it. Only a validated search opens results.
+The wider Home keeps its split search layout.
+
+Use the proposed Pachi Mobile Discovery prototype and the
+[design standard](../../docs/design/pachi-visual-identity.md#11-pachi-design-standard)
+for review. Keep the private HTML and PDF outside the application. The synthetic
+service honors Home’s six-item limit and defaults to two items for pagination.
+The compact TEST cue on phone Home replaces the larger preview banner there.
+
 ## Interactive synthetic TEST review
 
 From the repository root, with the pinned Node and pnpm versions installed:
