@@ -3,7 +3,6 @@ import { useId, useState } from "react";
 import { Link, useRouter } from "expo-router";
 import {
   Image,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -35,7 +34,10 @@ import {
   typography,
 } from "../src/ui";
 import { PhoneHome } from "../src/components/home/PhoneHome";
-import { usePurposeTabs } from "../src/components/home/usePurposeTabs";
+import {
+  purposePanelProps,
+  usePurposeTabs,
+} from "../src/components/home/usePurposeTabs";
 import { useDiscovery } from "../src/useDiscovery";
 
 const purposes = [
@@ -180,14 +182,7 @@ function WideHome() {
               );
             })}
           </View>
-          <View
-            style={styles.fields}
-            {...(Platform.OS === "web" && {
-              role: "tabpanel" as const,
-              nativeID: panelId,
-              "aria-labelledby": panelId + purpose,
-            })}
-          >
+          <View style={styles.fields} {...purposePanelProps(panelId, purpose)}>
             <Field
               label={t("city")}
               testID="city-input"

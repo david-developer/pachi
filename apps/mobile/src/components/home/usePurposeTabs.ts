@@ -1,6 +1,19 @@
 import { useRef, type KeyboardEvent } from "react";
 import { Platform, type View } from "react-native";
 
+function purposeTabId(panelId: string, purpose: string) {
+  return `${panelId}-tab-${purpose || "all"}`;
+}
+
+export function purposePanelProps(panelId: string, purpose: string) {
+  if (Platform.OS !== "web") return {};
+  return {
+    role: "tabpanel" as const,
+    nativeID: panelId,
+    "aria-labelledby": purposeTabId(panelId, purpose),
+  };
+}
+
 // Both the feed tabs and sheet radios are a single stop in the web tab order.
 export function usePurposeTabs<T extends string>(
   panelId: string | undefined,
@@ -57,7 +70,7 @@ export function usePurposeTabs<T extends string>(
           tabs.current[index] = node;
         },
         ...(panelId && {
-          nativeID: panelId + option,
+          nativeID: purposeTabId(panelId, option),
           "aria-controls": panelId,
         }),
         tabIndex,

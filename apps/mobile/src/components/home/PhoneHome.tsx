@@ -30,6 +30,7 @@ import { Loading } from "../DiscoveryParts";
 import { CityRow } from "./CityRow";
 import { HomeIcon, PurposeRow, surface, type Purpose } from "./HomeControls";
 import { SearchSheet } from "./SearchSheet";
+import { purposePanelProps } from "./usePurposeTabs";
 
 export function PhoneHome() {
   const params = useLocalSearchParams();
@@ -148,14 +149,7 @@ function Feed({ initial }: { initial: Purpose }) {
             panelId={panelId}
           />
         </View>
-        <View
-          style={styles.feed}
-          {...(Platform.OS === "web" && {
-            role: "tabpanel" as const,
-            nativeID: panelId,
-            "aria-labelledby": panelId + purpose,
-          })}
-        >
+        <View style={styles.feed} {...purposePanelProps(panelId, purpose)}>
           {!configured || listings.loading || listings.error || !groups.size ? (
             <View style={{ paddingHorizontal: gutter }}>
               {!configured ? (

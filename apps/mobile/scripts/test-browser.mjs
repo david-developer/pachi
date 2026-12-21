@@ -384,9 +384,19 @@ try {
           assert.ok((await list.ariaSnapshot()).includes(`tab "${labels[index]}" [selected]`));
           assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(node => node.tabIndex)),
             labels.map((_, i) => i === index ? 0 : -1));
-          const panel = page.getByRole('tabpanel', { name: labels[index] });
+          const panel = page.getByRole('tabpanel');
           await expect(panel).toBeVisible();
-          await expect(tab).toHaveAttribute('aria-controls', await panel.getAttribute('id'));
+          await expect(panel).toHaveAccessibleName(labels[index]);
+          const ids = await tabs.or(panel).evaluateAll(nodes => nodes.map(node => node.id));
+          const documentIds = await page.locator('[id]').evaluateAll(nodes => nodes.map(node => node.id));
+          for (const id of ids) {
+            assert.ok(id, 'Each purpose tab and panel needs an ID');
+            assert.equal(documentIds.filter(value => value === id).length, 1, `Unique purpose ID: ${id}`);
+          }
+          const panelId = await panel.getAttribute('id');
+          assert.deepEqual(await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-controls'))),
+            labels.map(() => panelId));
+          await expect(panel).toHaveAttribute('aria-labelledby', await tab.getAttribute('id'));
         }
         await selected(0);
         await expect(byCard(page)).toBeVisible();
@@ -414,7 +424,11 @@ try {
           await page.keyboard.press('Shift+Tab');
         }
         await expect(tabs.first()).toBeFocused();
-        for (const [key, index] of [['ArrowLeft', labels.length - 1], ['ArrowRight', 0], ['End', labels.length - 1], ['Home', 0], ['ArrowRight', 1]]) {
+        for (const [key, index] of [
+          ['ArrowLeft', labels.length - 1], ['ArrowRight', 0],
+          ['End', labels.length - 1], ['Home', 0],
+          ['ArrowRight', 1], ['ArrowRight', 2], ['ArrowLeft', 1],
+        ]) {
           await page.keyboard.press(key);
           await expect(tabs.nth(index)).toBeFocused();
           await selected(index);
