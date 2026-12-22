@@ -74,9 +74,16 @@ function Feed({ initial }: { initial: Purpose }) {
     const search = serializeQuery(query).toString();
     router.push(search ? `/listings?${search}` : "/listings");
   }
+  function openSearch() {
+    // Web's ModalFocusTrap remembers the focused element and restores it on unmount.
+    if (Platform.OS === "web") trigger.current?.focus();
+    setOpen(true);
+  }
   function close() {
     setOpen(false);
-    requestAnimationFrame(() => trigger.current?.focus());
+    if (Platform.OS !== "web") {
+      requestAnimationFrame(() => trigger.current?.focus());
+    }
   }
   const actions = {
     browse: () => scroll.current?.scrollTo({ y: 0, animated: false }),
@@ -137,7 +144,7 @@ function Feed({ initial }: { initial: Purpose }) {
             accessibilityRole="button"
             accessibilityLabel={t("homeSearch")}
             aria-haspopup="dialog"
-            onPress={() => setOpen(true)}
+            onPress={openSearch}
             style={styles.find}
           >
             <Icon name="search" size={19} color={surface.ink} />

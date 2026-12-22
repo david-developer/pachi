@@ -251,6 +251,29 @@ try {
     }
   }
   for (const locale of ['en', 'fr']) {
+    await check(`search dismissal respects immediate listing focus (${locale})`, 390, 'normal', async page => {
+      const fr = locale === 'fr';
+      await page.goto(base);
+      await expect(byCard(page)).toBeVisible();
+      if (fr) await frenchToggle(page).click();
+      const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
+      const close = page.getByRole('button', { name: fr ? 'Fermer' : 'Close', exact: true });
+      for (const dismiss of ['Escape', 'Close']) {
+        const trigger = await search.elementHandle();
+        await search.click();
+        await expect(close).toBeFocused();
+        // Move focus just after the modal restores it, before the next paint.
+        // A separate Playwright focus command can miss this ordering.
+        await page.getByTestId(`listing-card-${firstListingId}`).evaluate((link, opener) => {
+          opener.addEventListener('focus', () => queueMicrotask(() => link.focus()), { once: true });
+        }, trigger);
+        if (dismiss === 'Escape') await page.keyboard.press('Escape');
+        else await close.click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(byCard(page)).toBeFocused();
+      }
+    });
     await check(`search sheet draft, focus, validation and route (${locale})`, 390, 'normal', async page => {
       const fr = locale === 'fr';
       await page.goto(base);
