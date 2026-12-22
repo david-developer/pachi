@@ -37,7 +37,13 @@ for (const [name, consumer] of [
     const simple = child(xcode, 'simple-plist');
     // plist 5 exports its ESM entry point but not its package.json.
     const manifest = join(dirname(simple.resolve('plist')), '../package.json');
-    assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).version, '5.0.1');
+    assert.equal(JSON.parse(readFileSync(manifest, 'utf8')).version, '5.2.2');
+
+    // Exercise plist's own binary codec as well as the wrapper's separate path.
+    const codec = simple('plist');
+    const info = { CFBundleDisplayName: 'Séjour & Home', flags: [true, false], version: 2 };
+    assert.deepEqual(codec.parse(codec.build(info)), info);
+    assert.deepEqual(codec.parseBinary(codec.buildBinary(info)), info);
 
     const root = mkdtempSync(join(tmpdir(), 'pachi-plist-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
