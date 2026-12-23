@@ -112,9 +112,22 @@ export class ListingSubmissionStore {
   }
 
   private async provider(tx: postgres.TransactionSql, userId: string, lock: boolean): Promise<ProviderRow | null> {
-    const rows = lock
-      ? await tx<ProviderRow[]>`SELECT a.id AS account_id, a.kind AS account_kind, a.state AS account_state, p.state AS profile_state, p.verification_status, u.account_state AS user_state, EXISTS (SELECT 1 FROM phone_contacts pc WHERE pc.user_id = u.id AND pc.verified_at IS NOT NULL AND pc.replaced_at IS NULL) AS phone_verified, EXISTS (SELECT 1 FROM verification_claims vc JOIN verification_cases c ON c.id=vc.source_case_id WHERE vc.provider_profile_id=p.id AND vc.status='VERIFIED' AND vc.valid_from<=statement_timestamp() AND vc.valid_until>statement_timestamp() AND vc.revoked_at IS NULL AND (c.policy_version <> 'provider-identity-synthetic-v1' OR ${this.allowSyntheticVerification})) AS verification_current FROM users u JOIN provider_profiles p ON p.user_id = u.id JOIN provider_accounts a ON a.provider_profile_id = p.id WHERE u.id = ${userId} FOR UPDATE OF u, p, a`
-      : await tx<ProviderRow[]>`SELECT a.id AS account_id, a.kind AS account_kind, a.state AS account_state, p.state AS profile_state, p.verification_status, u.account_state AS user_state, EXISTS (SELECT 1 FROM phone_contacts pc WHERE pc.user_id = u.id AND pc.verified_at IS NOT NULL AND pc.replaced_at IS NULL) AS phone_verified, EXISTS (SELECT 1 FROM verification_claims vc JOIN verification_cases c ON c.id=vc.source_case_id WHERE vc.provider_profile_id=p.id AND vc.status='VERIFIED' AND vc.valid_from<=statement_timestamp() AND vc.valid_until>statement_timestamp() AND vc.revoked_at IS NULL AND (c.policy_version <> 'provider-identity-synthetic-v1' OR ${this.allowSyntheticVerification})) AS verification_current FROM users u JOIN provider_profiles p ON p.user_id = u.id JOIN provider_accounts a ON a.provider_profile_id = p.id WHERE u.id = ${userId}`;
+    const rows = await tx<ProviderRow[]>`SELECT
+      a.id AS account_id, a.kind AS account_kind, a.state AS account_state,
+      p.state AS profile_state, p.verification_status, u.account_state AS user_state,
+      EXISTS (
+        SELECT 1 FROM phone_contacts pc WHERE pc.user_id=u.id AND pc.verified_at IS NOT NULL AND pc.replaced_at IS NULL
+      ) AS phone_verified,
+      EXISTS (
+        SELECT 1 FROM verification_claims vc
+        JOIN verification_cases c ON c.id=vc.source_case_id AND c.provider_profile_id=p.id AND c.applicant_user_id=u.id
+        WHERE vc.provider_profile_id=p.id AND vc.claim_type='PROVIDER_IDENTITY' AND vc.status='VERIFIED' AND vc.revoked_at IS NULL
+          AND vc.valid_from<=statement_timestamp() AND vc.valid_until>statement_timestamp() AND c.state='VERIFIED'
+          AND (c.policy_version <> 'provider-identity-synthetic-v1' OR ${this.allowSyntheticVerification})
+      ) AS verification_current
+      FROM users u JOIN provider_profiles p ON p.user_id=u.id JOIN provider_accounts a ON a.provider_profile_id=p.id
+      WHERE u.id=${userId}
+      ${lock ? tx`FOR UPDATE OF u, p, a` : tx``}`;
     return rows[0] ?? null;
   }
 

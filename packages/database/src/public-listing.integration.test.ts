@@ -35,6 +35,7 @@ void integration('public search and detail share the current visibility policy a
     assert.equal((await publicStore.detail(fixture.listingId)).id, fixture.listingId);
     assert.deepEqual((await defaultStore.search({})).items, []);
     await assert.rejects(defaultStore.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+    await assert.rejects(defaultStore.media(fixture.listingId, fixture.mediaId, 640), { code: 'PUBLIC_LISTING_NOT_FOUND' });
 
     await client`UPDATE listings SET public_location_mode='HIDDEN' WHERE id=${fixture.listingId}`;
     const hidden = await publicStore.detail(fixture.listingId);
@@ -109,14 +110,16 @@ void integration('public detail exposes only the matching provider identity, dec
   } finally { await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end(); }
 });
 
-void integration('public provider context rejects revoked, expired, future and invalid source claims', async () => {
+void integration('public search, detail and media reject invalid provider identity', async (t) => {
   const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
   try {
-    for (const loss of ['revoked', 'expired', 'future', 'source-case', 'source-profile', 'source-applicant'] as const) {
+    for (const loss of ['revoked', 'status', 'expired', 'future', 'source-case', 'source-profile', 'source-applicant'] as const) {
       await client`TRUNCATE users RESTART IDENTITY CASCADE`;
       const fixture = await createPublishedFixture(client);
       const store = new PublicListingStore(client, true);
+      assert.equal((await store.search({})).items[0]?.id, fixture.listingId);
       assert.equal((await store.detail(fixture.listingId)).provider?.identity_verified, true);
+      assert.equal((await store.media(fixture.listingId, fixture.mediaId, 640)).storageReference, fixture.storageReference);
       if (loss === 'source-profile' || loss === 'source-applicant') {
         const other = (await client<{id:string}[]>`INSERT INTO users(account_state) VALUES ('ACTIVE') RETURNING id`)[0]!;
         const subject = (await client<{profile_id:string;user_id:string}[]>`SELECT pp.id AS profile_id,pp.user_id FROM provider_accounts pa JOIN provider_profiles pp ON pp.id=pa.provider_profile_id WHERE pa.id=${fixture.accountId}`)[0]!;
@@ -134,11 +137,21 @@ void integration('public provider context rejects revoked, expired, future and i
         await client`UPDATE verification_cases SET state='REVOKED' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
       else if (loss === 'revoked')
         await client`UPDATE verification_claims SET revoked_at=statement_timestamp() WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      else if (loss === 'status')
+        await client`UPDATE verification_claims SET status='REVOKED' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
       else if (loss === 'expired')
         await client`UPDATE verification_claims SET valid_until=statement_timestamp()-interval '1 second' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
       else
         await client`UPDATE verification_claims SET valid_from=statement_timestamp()+interval '1 day' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
-      await assert.rejects(store.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' }, loss);
+      await t.test(`${loss} hides search results`, async () => {
+        assert.deepEqual((await store.search({})).items.map(item => item.id), []);
+      });
+      await t.test(`${loss} denies detail`, async () => {
+        await assert.rejects(store.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+      });
+      await t.test(`${loss} denies media`, async () => {
+        await assert.rejects(store.media(fixture.listingId, fixture.mediaId, 640), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+      });
     }
   } finally { await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end(); }
 });
