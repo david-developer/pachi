@@ -31,7 +31,7 @@ export function FiltersSheet({
 }) {
   const reducedMotion = useReducedMotion();
   const { t, locale } = useLocale();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [draft, setDraft] = useState<Query>(query);
   const [errors, setErrors] = useState<QueryErrors>({});
   useEffect(() => {
@@ -180,7 +180,7 @@ export function FiltersSheet({
                 setErrors({});
               }}
             />
-            <View style={{ flex: 1 }}>
+            <View style={{ flexGrow: 1, flexBasis: 124 * fontScale }}>
               <Button
                 label={t("apply")}
                 testID="filters-apply"
@@ -227,6 +227,7 @@ const styles = StyleSheet.create({
   full: { width: "100%" },
   half: { width: "48%" },
   footer: {
+    flexWrap: "wrap",
     padding: 16,
     borderTopWidth: 1,
     borderColor: colors.sage,

@@ -1,6 +1,8 @@
+import { webDocument } from "./webDocument";
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -265,6 +267,9 @@ function value(locale: Locale, setLocale: (locale: Locale) => void) {
 const LocaleContext = createContext(value("en", () => {}));
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
+  useEffect(() => {
+    if (webDocument) webDocument.documentElement.lang = locale;
+  }, [locale]);
   const state = useMemo(() => value(locale, setLocale), [locale]);
   return (
     <LocaleContext.Provider value={state}>{children}</LocaleContext.Provider>

@@ -105,7 +105,7 @@ export function HomeIcon({
   );
 }
 
-const options = [
+export const purposes = [
   ["", "all"],
   ["RENT", "rent"],
   ["SALE", "buy"],
@@ -123,7 +123,7 @@ export function PurposeRow({
 }) {
   const { t, locale } = useLocale();
   const fr = locale === "fr";
-  const tabProps = usePurposeTabs(panelId, options, purpose, onSelect);
+  const tabProps = usePurposeTabs(panelId, purposes, purpose, onSelect);
   const track = useRef<ScrollView>(null);
   const positions = useRef(new Map<Purpose, number>());
   // A partially visible chip can receive keyboard focus without scrolling.
@@ -144,7 +144,7 @@ export function PurposeRow({
       style={styles.track}
       contentContainerStyle={[styles.options, fr && { gap: 6 }]}
     >
-      {options.map(([value, label], index) => {
+      {purposes.map(([value, label], index) => {
         const selected = purpose === value;
         return (
           <Pressable

@@ -77,9 +77,9 @@ async function capture(page, filename) {
   }
 }
 
-async function check(name, width, scenario, action, { requestInterception = false } = {}) {
+async function check(name, width, scenario, action, { requestInterception = false, locale = 'en-GB' } = {}) {
   preview.setScenario(scenario);
-  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 }, reducedMotion: 'reduce', locale: 'en-GB' });
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 1000 }, reducedMotion: 'reduce', locale });
   const page = await context.newPage();
   const errors = [];
   const consoleErrors = [];
@@ -328,6 +328,7 @@ try {
       await page.goBack();
       await search.click();
       await expect(budget).toHaveValue('350000');
+      await expect(page).toHaveURL(url => url.pathname === '/' && url.searchParams.get('purpose') === 'RENT');
       await expect(cityInput).toHaveValue('Douala');
       await expect(rent).toHaveAttribute('aria-checked', 'true');
       await budget.fill('0');
@@ -385,13 +386,194 @@ try {
     await expect(page).toHaveURL(/max_price=1234567/);
   });
 
+  for (const locale of ['en', 'fr']) {
+    const fr = locale === 'fr';
+    const options = { locale: fr ? 'fr-CM' : 'en-GB' };
+    const buy = fr ? 'Acheter' : 'Buy';
+    const search = page => page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
+    const sale = page => page.getByRole('link', { name: /Family home for sale/ });
+    const back = page => page.getByRole('button', { name: fr ? 'Retour' : 'Back', exact: true });
+
+    await check(`responsive purpose, rotation and All (${locale})`, 390, 'normal', async page => {
+      await page.goto(base + '/?purpose=SALE');
+      for (const width of [390, 844, 390, 768, 1440, 320]) {
+        await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+        await expect(page.getByTestId('home-navigation')).toHaveCount(width < 768 ? 1 : 0);
+        await expect(homeTab(page, buy)).toHaveAttribute('aria-selected', 'true');
+        await expect(cardLinks(page)).toHaveCount(1);
+        await expect(sale(page)).toBeVisible();
+        assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE', limit: '6' });
+        assert.equal(new URL(page.url()).searchParams.get('purpose'), 'SALE');
+      }
+      await homeTab(page, fr ? 'Tout' : 'All').click();
+      await expect(cardLinks(page)).toHaveCount(6);
+      await expect(page).toHaveURL(url => !url.searchParams.has('purpose'));
+      assert.deepEqual(Object.fromEntries(lastSearch()), { limit: '6' });
+      await expect(page.locator('html')).toHaveAttribute('lang', locale);
+      await (fr ? englishToggle(page) : frenchToggle(page)).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', fr ? 'en' : 'fr');
+    }, options);
+
+    await check(`responsive keyboard tab focus follows purpose without changing history (${locale})`, 390, 'normal', async page => {
+      await page.goto(base);
+      await expect(cardLinks(page)).toHaveCount(6);
+      await search(page).press('Tab');
+      const history = () => page.evaluate(() => [location.href, window.history.length]);
+      const resize = async width => {
+        await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+        await expect(page.getByTestId('home-navigation')).toHaveCount(width < 768 ? 1 : 0);
+      };
+      for (const name of [fr ? 'Tout' : 'All', buy]) {
+        if (name === buy) {
+          await page.keyboard.press('ArrowRight');
+          await page.keyboard.press('ArrowRight');
+          await expect(sale(page)).toBeVisible();
+          await expect(page).toHaveURL(url => url.searchParams.get('purpose') === 'SALE');
+        }
+        const tab = homeTab(page, name);
+        await expect(tab).toBeFocused();
+        const before = await history();
+        for (const width of [844, 390]) {
+          await resize(width);
+          await expect(tab).toBeFocused();
+          await expect(tab).toHaveAttribute('aria-selected', 'true');
+          assert.deepEqual(await history(), before);
+        }
+      }
+
+      // A new focus choice between layout replacement and the return frame wins.
+      await page.evaluate(() => {
+        const observer = new MutationObserver(() => {
+          const city = document.querySelector('[data-testid="city-input"]');
+          if (!city) return;
+          observer.disconnect();
+          city.focus();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      });
+      await resize(844);
+      const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await settle();
+      await expect(page.getByTestId('city-input')).toBeFocused();
+      await homeTab(page, buy).focus();
+      await page.evaluate(() => document.activeElement.blur());
+      await resize(390);
+      await settle();
+      assert.ok(await page.evaluate(() => document.activeElement === document.body), 'A deliberately blurred tab stays blurred');
+    }, options);
+
+    await check(`responsive keyboard return after layout replacement (${locale})`, 390, 'normal', async page => {
+      await page.goto(base + '/?purpose=SALE');
+      await sale(page).press('Enter');
+      await expect(page.getByTestId('listing-price-card')).toBeVisible();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await back(page).press('Enter');
+      await expect(sale(page)).toBeFocused();
+      await expect(homeTab(page, buy)).toHaveAttribute('aria-selected', 'true');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByTestId('home-navigation')).toBeVisible();
+      await search(page).press('Enter');
+      const cityInput = page.getByRole('dialog').getByRole('textbox').first();
+      await cityInput.focus();
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expect(cityInput).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('textbox').first()).toBeVisible();
+      await expect(search(page)).toBeFocused();
+    }, options);
+
+    await check(`responsive deep link, remove filter and reject invalid search (${locale})`, 768, 'normal', async page => {
+      const start = preview.requests.length;
+      await page.goto(base + '/?purpose=SALE&city=Buea');
+      await expect(page.getByTestId('results-count')).toHaveText(/^0 /);
+      await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('city') === 'Buea' && url.searchParams.get('purpose') === 'SALE');
+      for (const width of [768, 320, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.getByText(fr ? /Aucun bien ne correspond/ : /No places match/)).toBeVisible();
+        await expect(cardLinks(page)).toHaveCount(0);
+      }
+      const requests = preview.requests.slice(start).filter(r => r.path === '/v1/public/listings');
+      assert.ok(requests.length);
+      for (const request of requests) assert.deepEqual(Object.fromEntries(new URLSearchParams(request.query)), { city: 'Buea', purpose: 'SALE' });
+      await page.getByRole('button', { name: /: Buea$/ }).click();
+      await expect(sale(page)).toBeVisible();
+      assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE' });
+      const beforeInvalid = preview.requests.length;
+      await page.goto(base + '/?purpose=SALE&max_price=1.5');
+      await expect(page.getByText(fr ? 'Vérifiez vos filtres' : 'Check your filters')).toBeVisible();
+      assert.equal(preview.requests.slice(beforeInvalid).some(r => r.path === '/v1/public/listings'), false);
+      await page.getByRole('button', { name: fr ? 'Effacer les filtres' : 'Clear filters' }).click();
+      await expect(byCard(page)).toBeVisible();
+      assert.deepEqual(Object.fromEntries(lastSearch()), {});
+    }, options);
+
+    await check(`responsive search draft, apply and history (${locale})`, 768, 'normal', async page => {
+      await page.goto(base);
+      await homeTab(page, buy).click();
+      await page.getByRole('textbox').first().fill('Douala');
+      await page.getByRole('textbox').last().fill('70000000');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByTestId('home-navigation')).toBeVisible();
+      await search(page).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('radio', { name: buy })).toHaveAttribute('aria-checked', 'true');
+      await expect(dialog.getByRole('textbox').first()).toHaveValue('Douala');
+      await expect(dialog.getByRole('textbox').last()).toHaveValue('70000000');
+      await dialog.getByRole('textbox').last().fill('65000000');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await expect(dialog.getByRole('textbox').last()).toHaveValue('65000000');
+      await search(page).click();
+      await expect(sale(page)).toBeVisible();
+      await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
+      assert.deepEqual(Object.fromEntries(lastSearch()), { city: 'Douala', purpose: 'SALE', max_price: '65000000' });
+      const url = page.url();
+      await page.goBack();
+      await expect(homeTab(page, buy)).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('textbox').last()).toHaveValue('65000000');
+      await page.goForward();
+      await expect(page).toHaveURL(url);
+      await expect(sale(page)).toBeVisible();
+    }, options);
+
+    await check(`responsive keyboard Back restores the listing (${locale})`, 320, 'normal', async page => {
+      await page.goto(base + '/listings?purpose=SALE');
+      await sale(page).press('Enter');
+      await expect(page.getByTestId('listing-price-card')).toBeVisible();
+      await back(page).press('Enter');
+      await expect(sale(page)).toBeFocused();
+      await expect(page).toHaveURL(base + '/listings?purpose=SALE');
+      await page.getByTestId('filters-open').focus();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(page.getByTestId('filters-open')).toBeFocused();
+    }, options);
+  }
+
+  await check('responsive enlarged French Apply clearance', 320, 'normal', async page => {
+    await page.goto(base + '/listings');
+    await page.getByTestId('filters-open').click();
+    await page.addStyleTag({ content: '[dir="auto"] { font-size: 150% !important; line-height: 1.4 !important }' });
+    const apply = page.getByTestId('filters-apply');
+    await expect(apply).toBeInViewport({ ratio: 0.99 });
+    const clearance = await apply.evaluate(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button.querySelector('[dir="auto"]'));
+      const box = button.getBoundingClientRect();
+      return [...range.getClientRects()].map(rect => Math.min(rect.left - box.left, box.right - rect.right));
+    });
+    assert.ok(clearance.length && clearance.every(px => px >= 8), `Apply text needs horizontal padding, got ${clearance}`);
+    await screenshot(page, 'discovery-apply-fr-enlarged');
+    await apply.press('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }, { locale: 'fr-CM' });
+
   for (const width of [320, 390, 768, 1440]) {
     for (const locale of ['en', 'fr']) {
       await check(`purpose selection and discovery prices (${locale})`, width, 'normal', async page => {
         const fr = locale === 'fr';
         const phone = width < 768;
         const labels = fr ? ['Louer', 'Acheter', 'Court séjour'] : ['Rent', 'Buy', 'Short let'];
-        if (phone) labels.unshift(fr ? 'Tout' : 'All');
+        labels.unshift(fr ? 'Tout' : 'All');
         const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
         await page.goto(base);
         await expect(findHome(page)).toBeVisible();
@@ -424,6 +606,7 @@ try {
         await selected(0);
         await expect(byCard(page)).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
+        if (!phone) assert.equal((await list.boundingBox()).height, 50, 'The localized purpose row retains its original height');
         const cards = page.locator('[data-testid^="listing-card-"]');
         const periods = fr ? ['par mois', 'par nuit'] : ['per month', 'per night'];
         for (const [index, period] of periods.entries()) {
@@ -494,6 +677,7 @@ try {
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
       await page.goBack();
       await expect(findHome(page)).toBeVisible();
+      await expect(featured).toBeFocused();
       await byCard(page).click();
       await expect(page).toHaveURL(new RegExp(`/listings/${firstListingId}`));
       await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();

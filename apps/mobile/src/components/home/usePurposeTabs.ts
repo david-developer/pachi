@@ -71,6 +71,7 @@ export function usePurposeTabs<T extends string>(
         },
         ...(panelId && {
           nativeID: purposeTabId(panelId, option),
+          dataSet: { purpose: option || "all" },
           "aria-controls": panelId,
         }),
         tabIndex,

@@ -1,6 +1,6 @@
 import type { PublicListingQuery } from "@pachi/contracts";
-import { useId, useState } from "react";
-import { Link, useRouter } from "expo-router";
+import { useEffect, useId, useState } from "react";
+import { Link, Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   Image,
   Pressable,
@@ -9,6 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useReturnFocus } from "../src/webDocument";
 import { useMarketplace } from "../src/api";
 import {
   DiscoveryHeader,
@@ -16,6 +17,7 @@ import {
   Loading,
 } from "../src/components/DiscoveryParts";
 import {
+  parseQueryParams,
   serializeQuery,
   validateQuery,
   type QueryErrors,
@@ -33,39 +35,87 @@ import {
   Icon,
   typography,
 } from "../src/ui";
-import { PhoneHome } from "../src/components/home/PhoneHome";
+import { purposes, type Purpose } from "../src/components/home/HomeControls";
+import { PhoneHome, type HomeProps } from "../src/components/home/PhoneHome";
 import {
   purposePanelProps,
   usePurposeTabs,
 } from "../src/components/home/usePurposeTabs";
 import { useDiscovery } from "../src/useDiscovery";
 
-const purposes = [
-  ["RENT", "rent"],
-  ["SALE", "buy"],
-  ["SHORT_LET", "shortLet"],
-] as const;
-
 export default function Home() {
-  const { width } = useWindowDimensions();
-  return width < 768 ? <PhoneHome /> : <WideHome />;
+  const input = parseQueryParams(useLocalSearchParams());
+  const { query, errors } = validateQuery(input);
+  // Validate before either layout can request a broader feed.
+  if (
+    Object.keys(errors).length ||
+    Object.keys(input).some((key) => key !== "purpose")
+  ) {
+    return <Redirect href={{ pathname: "/listings", params: input }} />;
+  }
+  return <Discovery purpose={query.purpose ?? ""} />;
 }
 
-function WideHome() {
+function Discovery({ purpose }: { purpose: Purpose }) {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const [criteria, setCriteria] = useState<PublicListingQuery>({});
+  const [open, setOpen] = useState(false);
+  const listings = useDiscovery({ ...(purpose && { purpose }), limit: "6" });
+  const setPurpose = (next: Purpose) => {
+    if (next !== purpose) router.setParams({ purpose: next || undefined });
+  };
+  // Commit Home's purpose to history before pushing Results. Batching both
+  // router actions leaves the old purpose in the browser's Back entry.
+  const [applied, setApplied] = useState<PublicListingQuery>();
+  useReturnFocus(width >= 768 && !open);
+  useEffect(() => {
+    if (!applied || (applied.purpose ?? "") !== purpose) return;
+    const frame = requestAnimationFrame(() => {
+      setApplied(undefined);
+      const search = serializeQuery(applied).toString();
+      router.push(search ? `/listings?${search}` : "/listings");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [applied, purpose, router]);
+  const shared = { purpose, setPurpose, criteria, setCriteria, listings };
+  // Keep the modal and its unsubmitted draft mounted through rotation.
+  return width < 768 || open ? (
+    <PhoneHome
+      {...shared}
+      open={open}
+      setOpen={setOpen}
+      onApply={(query) => {
+        const { purpose: next, ...criteria } = query;
+        setCriteria(criteria);
+        setPurpose(next ?? "");
+        setOpen(false);
+        setApplied(query);
+      }}
+    />
+  ) : (
+    <WideHome {...shared} />
+  );
+}
+
+function WideHome({
+  purpose,
+  setPurpose,
+  criteria,
+  setCriteria,
+  listings,
+}: HomeProps) {
   const router = useRouter();
   const { client, configured } = useMarketplace();
   const { t, locale, money } = useLocale();
   const { width } = useWindowDimensions();
-  const listings = useDiscovery({ limit: "6" });
-  const [purpose, setPurpose] =
-    useState<NonNullable<PublicListingQuery["purpose"]>>("RENT");
   const panelId = useId();
   const tabProps = usePurposeTabs(panelId, purposes, purpose, setPurpose);
-  const [city, setCity] = useState("");
-  const [property, setProperty] = useState<
-    NonNullable<PublicListingQuery["property_type"]> | ""
-  >("");
-  const [budget, setBudget] = useState("");
+  const {
+    city = "",
+    property_type: property = "",
+    max_price: budget = "",
+  } = criteria;
   const [errors, setErrors] = useState<QueryErrors>({});
   const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const heroListing = listings.items.find((listing) => listing.media.length);
@@ -80,14 +130,14 @@ function WideHome() {
     : null;
   const search = () => {
     const result = validateQuery({
-      purpose,
-      city,
-      ...(property ? { property_type: property } : {}),
-      max_price: budget,
+      ...criteria,
+      ...(purpose && { purpose }),
     });
     setErrors(result.errors);
-    if (!Object.keys(result.errors).length)
-      router.push(`/listings?${serializeQuery(result.query)}`);
+    if (!Object.keys(result.errors).length) {
+      const search = serializeQuery(result.query).toString();
+      router.push(search ? `/listings?${search}` : "/listings");
+    }
   };
   // Link forwards its child style through a slot, which expects one object.
   const photoStyle = StyleSheet.flatten([styles.hero, styles.side]);
@@ -187,7 +237,7 @@ function WideHome() {
               label={t("city")}
               testID="city-input"
               value={city}
-              onChangeText={setCity}
+              onChangeText={(city) => setCriteria({ ...criteria, city })}
               placeholder={t("cityPlaceholder")}
               error={errors.city ? t(errors.city) : undefined}
             />
@@ -205,14 +255,24 @@ function WideHome() {
                       }),
                     ),
                   ]}
-                  onChange={(value) => setProperty(value as typeof property)}
+                  onChange={(value) => {
+                    const next = { ...criteria };
+                    if (value)
+                      next.property_type = value as NonNullable<
+                        PublicListingQuery["property_type"]
+                      >;
+                    else delete next.property_type;
+                    setCriteria(next);
+                  }}
                 />
               </View>
               <View style={styles.half}>
                 <Field
                   label={t("budget")}
                   value={budget}
-                  onChangeText={setBudget}
+                  onChangeText={(max_price) =>
+                    setCriteria({ ...criteria, max_price })
+                  }
                   numeric
                   placeholder={t("anyBudget")}
                   error={errors.max_price ? t(errors.max_price) : undefined}
@@ -343,7 +403,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 44,
     minHeight: 44,
     justifyContent: "center",
     alignItems: "center",

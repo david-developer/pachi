@@ -1,6 +1,6 @@
 import type { PublicListing } from "@pachi/contracts";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useId, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useId, useRef } from "react";
 import {
   Platform,
   Pressable,
@@ -17,36 +17,37 @@ import {
 } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useMarketplace } from "../../api";
-import {
-  parseQueryParams,
-  serializeQuery,
-  validateQuery,
-  type Query,
-} from "../../data/marketplace";
+import { serializeQuery, type Query } from "../../data/marketplace";
 import { useLocale } from "../../locale";
 import { Brand, colors, Icon, Notice, typography } from "../../ui";
-import { useDiscovery } from "../../useDiscovery";
+import type { useDiscovery } from "../../useDiscovery";
 import { Loading } from "../DiscoveryParts";
 import { CityRow } from "./CityRow";
 import { HomeIcon, PurposeRow, surface, type Purpose } from "./HomeControls";
 import { SearchSheet } from "./SearchSheet";
 import { purposePanelProps } from "./usePurposeTabs";
 
-export function PhoneHome() {
-  const params = useLocalSearchParams();
-  const input = parseQueryParams(params);
-  const { query, errors } = validateQuery(input);
-  // A filtered deep link belongs to Results. Never broaden it to a partial feed.
-  if (
-    Object.keys(errors).length ||
-    Object.keys(input).some((key) => key !== "purpose")
-  ) {
-    return <Redirect href={{ pathname: "/listings", params: input }} />;
-  }
-  return <Feed key={query.purpose ?? ""} initial={query.purpose ?? ""} />;
-}
+export type HomeProps = {
+  purpose: Purpose;
+  setPurpose: (next: Purpose) => void;
+  criteria: Query;
+  setCriteria: (criteria: Query) => void;
+  listings: ReturnType<typeof useDiscovery>;
+};
 
-function Feed({ initial }: { initial: Purpose }) {
+export function PhoneHome({
+  purpose,
+  setPurpose,
+  criteria,
+  onApply,
+  listings,
+  open,
+  setOpen,
+}: HomeProps & {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onApply: (query: Query) => void;
+}) {
   const { t, setLocale, locale } = useLocale();
   const { configured, isTestPreview } = useMarketplace();
   const router = useRouter();
@@ -55,13 +56,9 @@ function Feed({ initial }: { initial: Purpose }) {
   const available = width - insets.left - insets.right;
   const gutter = available < 360 ? 16 : 20;
   const panelId = useId();
-  const [purpose, setPurpose] = useState(initial);
-  const [lastSearch, setLastSearch] = useState<Query>({});
-  const [open, setOpen] = useState(false);
   const trigger = useRef<View>(null);
   const scroll = useRef<ScrollView>(null);
   const selected = purpose ? { purpose } : {};
-  const listings = useDiscovery({ ...selected, limit: "6" });
   // Insertion order retains both the first city seen and the order within it.
   const groups = new Map<string, PublicListing[]>();
   for (const item of listings.items) {
@@ -233,16 +230,10 @@ function Feed({ initial }: { initial: Purpose }) {
       </View>
       {open && (
         <SearchSheet
-          initial={{ ...lastSearch, ...selected }}
+          initial={{ ...criteria, ...selected }}
           cities={[...groups.keys()]}
           onClose={close}
-          onApply={(query) => {
-            const { purpose: next, ...criteria } = query;
-            setLastSearch(criteria);
-            setPurpose(next ?? "");
-            setOpen(false);
-            results(query);
-          }}
+          onApply={onApply}
         />
       )}
     </SafeAreaView>

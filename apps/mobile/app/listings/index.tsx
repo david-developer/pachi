@@ -33,6 +33,7 @@ import {
   typography,
 } from "../../src/ui";
 import { useDiscovery } from "../../src/useDiscovery";
+import { useReturnFocus } from "../../src/webDocument";
 
 function withoutCursor(query: Query): Query {
   const next = { ...query };
@@ -41,6 +42,7 @@ function withoutCursor(query: Query): Query {
 }
 
 export default function Results() {
+  useReturnFocus();
   const { width, fontScale } = useWindowDimensions();
   const rail = width >= 1000;
   const stack = rail || width / fontScale < 360;
