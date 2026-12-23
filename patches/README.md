@@ -13,6 +13,7 @@ No package version or advisory metadata is falsified.
 | `test-exclude@6.0.0` | [Published test-exclude](https://registry.npmjs.org/test-exclude/6.0.0) | Use glob's promise API and its sync method directly. |
 | `rimraf@3.0.2` | [Published rimraf](https://registry.npmjs.org/rimraf/3.0.2) | Bridge glob's promise to the original callback and retain brace detection for both methods. |
 | `query-string@7.1.3` | [Original query-string consumer](https://github.com/sindresorhus/query-string/blob/v7.1.3/index.js) and authenticated decode-uri-component 0.5.1 | Adapt only callable/default export selection for CommonJS/ESM interoperability. No decoding algorithm change. |
+| `css-select@5.2.2` | [Published css-select](https://registry.npmjs.org/css-select/5.2.2), [domutils 3 re-export](https://github.com/fb55/domutils/blob/v3.2.2/src/index.ts) and [domhandler predicate](https://github.com/fb55/domhandler/blob/v5.0.3/src/node.ts) | Local adaptation for both CommonJS and ESM. Restore only `isTag` from the existing domhandler dependency on the default adapter. Keep traversal on domutils 4.1.2 outside the declared ^3.0.1 range. Preserve the SVG custom adapter. Remove with an upstream compatible chain after running `scripts/security-css-select.test.mjs`, SVG rendering and Expo regressions. |
 
 The installed config versions predate upstream's separate updates-array deduping
 behavior. Their existing array concatenation semantics remain unchanged; the new

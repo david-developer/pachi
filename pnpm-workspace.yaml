@@ -51,6 +51,8 @@ overrides:
   'rimraf@3.0.2>glob': 15.0.5
   'test-exclude@6.0.0>glob': 15.0.5
   'css-select@5.2.2>css-what': 8.1.0
+  # The matching css-select patch restores domhandler.isTag for the default adapter.
+  'css-select@5.2.2>domutils': 4.1.2
   'cross-spawn@>=7 <7.1.2': 7.1.2
   'semver@>=6 <6.3.2': 6.3.2
   'semver@>=7 <7.8.6': 7.8.6
@@ -65,3 +67,4 @@ patchedDependencies:
   '@expo/config@55.0.21': patches/@expo__config@55.0.21.patch
   '@expo/fingerprint@0.16.5': patches/@expo__fingerprint@0.16.5.patch
   query-string@7.1.3: patches/query-string@7.1.3.patch
+  'css-select@5.2.2': patches/css-select@5.2.2.patch

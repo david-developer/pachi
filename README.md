@@ -243,7 +243,7 @@ prerequisites; existing suspended/deleted-account authentication limits remain.
 
 ## Local foundation
 
-Prerequisites: Node.js 24.21.0, pnpm 12.0.0, and Docker Compose. In a
+Prerequisites: Node.js 24.21.0, pnpm 12.10.0, and Docker Compose. In a
 fresh WSL terminal with `nvm` installed, activate the pinned toolchain before
 running repository commands:
 
@@ -251,7 +251,7 @@ running repository commands:
 nvm install 24.21.0
 nvm use 24.21.0
 corepack enable
-corepack install --global pnpm@12.0.0
+corepack install --global pnpm@12.10.0
 node --version
 pnpm --version
 ```
