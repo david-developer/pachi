@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMarketplace } from "../api";
 import { useLocale } from "../locale";
 import {
+  areaLabel,
   locationLabel,
   pricePeriod,
   propertyLabel,
@@ -26,6 +27,7 @@ export function ListingCard({
     listing.media.find((media) => media.is_cover) ?? listing.media[0];
   const uri = client.mediaUrl(listing.id, cover);
   const failed = uri === failedUri;
+  const area = areaLabel(listing.property.size_sqm, locale);
   const place = locationLabel(listing);
   const type = propertyLabel(listing.property.property_type, locale);
   return (
@@ -39,7 +41,15 @@ export function ListingCard({
     >
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`${listing.title}, ${money(listing.price.amount_minor)} XAF ${pricePeriod(listing.price, locale)}, ${type}, ${place}`}
+        accessibilityLabel={[
+          listing.title,
+          `${money(listing.price.amount_minor)} XAF ${pricePeriod(listing.price, locale)}`,
+          type,
+          place,
+          listing.property.property_type === "LAND" && area,
+        ]
+          .filter(Boolean)
+          .join(", ")}
         testID={`listing-card-${listing.id}`}
         style={styles.card}
       >
@@ -111,15 +121,10 @@ export function ListingCard({
                 </Text>
               </View>
             )}
-            {listing.property.size_sqm !== null && (
+            {area !== null && (
               <View style={styles.fact}>
                 <Icon name="area" size={16} />
-                <Text style={styles.spec}>
-                  {Number(listing.property.size_sqm).toLocaleString(
-                    locale === "fr" ? "fr-CM" : "en-CM",
-                  )}{" "}
-                  m²
-                </Text>
+                <Text style={styles.spec}>{area}</Text>
               </View>
             )}
           </View>

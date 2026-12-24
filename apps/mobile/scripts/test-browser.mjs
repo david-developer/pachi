@@ -251,6 +251,34 @@ try {
     }
   }
   for (const locale of ['en', 'fr']) {
+    for (const width of [320, 390]) {
+      await check(`land discovery and plot area (${locale})`, width, 'land', async page => {
+        const fr = locale === 'fr';
+        const area = fr ? '725,5 m²' : '725.5 m²';
+        const areaPattern = fr ? /^[^²]*725,5 m²[^²]*$/ : /^[^²]*725\.5 m²[^²]*$/;
+        const plot = page.getByRole('link', { name: /TEST · Akwa plot/ });
+        const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
+        await page.goto(base);
+        await expect(cardLinks(page)).toHaveCount(2);
+        await expect(plot).toContainText(area);
+        await expect(plot).toHaveAccessibleName(areaPattern);
+        await search.click();
+        await page.getByRole('radio', { name: fr ? 'Acheter' : 'Buy', exact: true }).click();
+        await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
+        await search.click();
+        await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
+        assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE', property_type: 'LAND' });
+        await expect(cardLinks(page)).toHaveCount(1);
+        await expect(plot).toContainText(area);
+        await expect(plot).toHaveAccessibleName(areaPattern);
+        await expect(plot).toContainText(fr ? 'prix total' : 'total price');
+        await plot.press('Enter');
+        await expect(page.getByTestId('listing-price-amount')).toContainText(/12\s?500\s?000|12,500,000/);
+        const label = page.getByText(fr ? 'Superficie du terrain' : 'Plot area', { exact: true });
+        await expect(label).toBeVisible();
+        await expect(label.locator('..').getByText(area, { exact: true })).toBeVisible();
+      }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+    }
     await check(`search dismissal respects immediate listing focus (${locale})`, 390, 'normal', async page => {
       const fr = locale === 'fr';
       await page.goto(base);

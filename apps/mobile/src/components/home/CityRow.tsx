@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useMarketplace } from "../../api";
 import {
+  areaLabel,
   locationLabel,
   pricePeriod,
   propertyLabel,
@@ -49,6 +50,7 @@ function HomeCard({
     t("inArea"),
     location.neighborhood || location.city,
   ].join(" ");
+  const area = areaLabel(property.size_sqm, locale);
   const facts = [
     listing.title,
     amount,
@@ -59,10 +61,7 @@ function HomeCard({
       property.bedrooms + " " + t(property.bedrooms === 1 ? "bed" : "beds"),
     property.bathrooms !== null &&
       property.bathrooms + " " + t(property.bathrooms === 1 ? "bath" : "baths"),
-    property.size_sqm !== null &&
-      Number(property.size_sqm).toLocaleString(
-        locale === "fr" ? "fr-CM" : "en-CM",
-      ) + " m²",
+    area,
   ]
     .filter(Boolean)
     .join(", ");
@@ -142,6 +141,7 @@ function HomeCard({
           ]}
         >
           {caption}
+          {property.property_type === "LAND" && area ? `\n${area}` : null}
         </Text>
         <Text
           style={[

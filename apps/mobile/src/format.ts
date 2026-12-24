@@ -48,6 +48,11 @@ export function pricePeriod(price: PublicListing["price"], locale: Locale) {
     TOTAL: ["total price", "prix total"],
   });
 }
+export function areaLabel(size: string | null, locale: Locale) {
+  if (size === null) return null;
+  const value = Number(size).toLocaleString(locale === "fr" ? "fr-CM" : "en-CM");
+  return `${value} m²`;
+}
 export function locationLabel(listing: PublicListing) {
   return [listing.location.neighborhood, listing.location.city]
     .filter(Boolean)

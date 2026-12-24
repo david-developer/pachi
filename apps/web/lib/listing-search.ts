@@ -9,6 +9,7 @@ export type ListingSearchFilters = {
   min_price: string;
   max_price: string;
   min_bedrooms: string;
+  min_bathrooms: string;
   furnishing: string;
   sort: PublicListingSort;
 };
@@ -17,7 +18,7 @@ export type ListingSearchErrors = Partial<Record<keyof ListingSearchFilters, str
 
 export const emptyListingSearch: ListingSearchFilters = {
   purpose: '', region: '', city: '', neighborhood: '', property_type: '',
-  min_price: '', max_price: '', min_bedrooms: '', furnishing: '', sort: 'newest',
+  min_price: '', max_price: '', min_bedrooms: '', min_bathrooms: '', furnishing: '', sort: 'newest',
 };
 
 const filterKeys = Object.keys(emptyListingSearch) as (keyof ListingSearchFilters)[];
@@ -39,12 +40,14 @@ export function validateListingSearch(input: ListingSearchFilters): { filters: L
   }
   if (filters.city.length > 120) errors.city = 'Use a city name of 120 characters or fewer.';
   if (filters.neighborhood.length > 160) errors.neighborhood = 'Use a neighborhood name of 160 characters or fewer.';
-  for (const key of ['min_price', 'max_price', 'min_bedrooms'] as const) {
+  for (const key of ['min_price', 'max_price', 'min_bedrooms', 'min_bathrooms'] as const) {
     const value = filters[key].trim();
     filters[key] = value;
     if (!value) continue;
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
-      errors[key] = key === 'min_bedrooms' ? 'Enter a whole number of bedrooms, zero or more.' : 'Enter a whole XAF amount, zero or more.';
+      if (key === 'min_bedrooms') errors[key] = 'Enter a whole number of bedrooms, zero or more.';
+      else if (key === 'min_bathrooms') errors[key] = 'Enter a whole number of bathrooms, zero or more.';
+      else errors[key] = 'Enter a whole XAF amount, zero or more.';
     } else filters[key] = String(Number(value));
   }
   if (!errors.min_price && !errors.max_price && filters.min_price && filters.max_price && Number(filters.min_price) > Number(filters.max_price)) {

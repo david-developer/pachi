@@ -32,7 +32,14 @@ export const testListings = snapshot.map((item) => ({
 // Each media ID belongs to one listing and one photograph, including non-cover views.
 const mediaFiles = new Map(testListings.flatMap((listing, index) =>
   listing.media.map((media, offset) => [media.id, snapshot[index].photos[offset]])));
-const scenarios = new Set(['normal', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const saleHouse = testListings.find(item => item.property.property_type === 'HOUSE' && item.purpose === 'SALE');
+const landInventory = [{
+  ...saleHouse, id: '00000000-0000-4000-8000-000000000211', title: 'TEST · Akwa plot', description: 'Synthetic sale plot',
+  price: { ...saleHouse.price, amount_minor: 12500000 },
+  property: { property_type: 'LAND', bedrooms: null, bathrooms: null, size_sqm: '725.5', furnishing: null },
+  location: { ...saleHouse.location, neighborhood: 'Akwa' },
+}, saleHouse];
+const scenarios = new Set(['normal', 'land', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -84,19 +91,20 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       requests.push({ path: url.pathname, query: url.search, method: request.method });
       if (url.pathname === '/__test/status') return reply(request, response, 200, { inventory: 'SYNTHETIC TEST ONLY', read_only: true, scenario: currentScenario });
       const publicPath = url.pathname.replace(/^\/v1/, '');
+      const inventory = currentScenario === 'land' ? landInventory : testListings;
       if (publicPath === '/public/listings') {
         if (currentScenario === 'unavailable' || currentScenario === 'fail-once' && failures++ === 0 || currentScenario === 'page-fail-once' && url.searchParams.has('cursor') && failures++ === 0) return reply(request, response, 503, { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' });
         if (currentScenario === 'slow-douala' && url.searchParams.get('city') === 'Douala') await new Promise(resolveDelay => setTimeout(resolveDelay, 1800));
         if (currentScenario === 'slow-rent' && url.searchParams.get('purpose') === 'RENT') await new Promise(resolveDelay => setTimeout(resolveDelay, 1200));
         const items = currentScenario === 'long-area'
           ? testListings.map(item => ({ ...item, location: { ...item.location, neighborhood: 'Quartier du marché et de la nouvelle bibliothèque municipale' } }))
-          : currentScenario === 'empty' ? [] : currentScenario === 'missing-photos' ? testListings.map(item => ({ ...item, media: [] })) : testListings;
+          : currentScenario === 'empty' ? [] : currentScenario === 'missing-photos' ? testListings.map(item => ({ ...item, media: [] })) : inventory;
         const result = searchFixture(url.searchParams, items);
         return reply(request, response, result ? 200 : 400, result ?? { code: 'INVALID_TEST_CURSOR' });
       }
       const match = publicPath.match(/^\/public\/listings\/([^/]+)(.*)$/);
       if (match) {
-        const listing = testListings.find(item => item.id === match[1]);
+        const listing = inventory.find(item => item.id === match[1]);
         if (!listing || currentScenario === 'empty') return reply(request, response, 404, { code: 'LISTING_UNAVAILABLE' });
         if (match[2] === '/reviews') return reply(request, response, currentScenario === 'reviews-unavailable' ? 503 : 200, currentScenario === 'reviews-unavailable' ? { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' } : { items: [], next_cursor: null, reputation: { count: 0, average: null } });
         if (match[2] === '') {

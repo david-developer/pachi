@@ -223,7 +223,11 @@ export default function ListingDetail() {
                       {Number(listing.property.size_sqm).toLocaleString(locale)}{" "}
                       <Text style={styles.squareMetres}>m²</Text>
                     </Text>
-                    <Text style={styles.metricLabel}>{copy.area}</Text>
+                    <Text style={styles.metricLabel}>
+                      {listing.property.property_type === "LAND"
+                        ? copy.plotArea
+                        : copy.area}
+                    </Text>
                   </View>
                 )}
               </View>

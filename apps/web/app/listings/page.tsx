@@ -138,6 +138,7 @@ function ListingSearch() {
     applied.min_price && `From ${Number(applied.min_price).toLocaleString('en-CM')} XAF`,
     applied.max_price && `Up to ${Number(applied.max_price).toLocaleString('en-CM')} XAF`,
     applied.min_bedrooms && `${applied.min_bedrooms}+ bedrooms`,
+    applied.min_bathrooms && `${applied.min_bathrooms}+ bathrooms`,
     applied.furnishing && applied.furnishing.toLowerCase().replaceAll('_', ' '),
   ].filter(Boolean);
 
@@ -157,6 +158,7 @@ function ListingSearch() {
         <fieldset className="searchPriceRange"><legend>Price range (XAF)</legend><label className="searchField">Min price<input {...descriptors('min_price')} type="text" inputMode="numeric" value={draft.min_price} onChange={(event) => change('min_price', event.target.value)} placeholder="No minimum" />{fieldError('min_price')}</label><label className="searchField">Max price<input {...descriptors('max_price')} type="text" inputMode="numeric" value={draft.max_price} onChange={(event) => change('max_price', event.target.value)} placeholder="No maximum" />{fieldError('max_price')}</label></fieldset>
         <div className="searchFilterSection">
         <label className="searchField">Bedrooms<input {...descriptors('min_bedrooms')} type="text" inputMode="numeric" value={draft.min_bedrooms} onChange={(event) => change('min_bedrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bedrooms</span>{fieldError('min_bedrooms')}</label>
+        <label className="searchField">Bathrooms<input {...descriptors('min_bathrooms')} type="text" inputMode="numeric" value={draft.min_bathrooms} onChange={(event) => change('min_bathrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bathrooms</span>{fieldError('min_bathrooms')}</label>
         <label className="searchField">Furnishing<select {...descriptors('furnishing')} value={draft.furnishing} onChange={(event) => change('furnishing', event.target.value)}><option value="">Any furnishing</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select>{fieldError('furnishing')}</label>
         </div>
         <div className="searchActions"><button className="primary" type="submit" form="listing-search">Update results</button><button className="secondary searchReset" type="button" onClick={() => apply({ ...emptyListingSearch })}>Reset filters</button></div>
