@@ -196,6 +196,10 @@ try {
         const buea = page.getByTestId('city-row-Buea');
         const limbe = page.getByTestId('city-row-Limbe');
         await expect(douala.getByRole('link')).toHaveCount(3);
+        const flat = douala.getByRole('link').first();
+        for (const fact of fr ? ['2 chambres', '2 salles de bain', '95 m²'] : ['2 beds', '2 baths', '95 m²']) {
+          await expect(flat).toContainText(fact);
+        }
         await expect(buea.getByRole('link')).toHaveCount(2);
         await expect(limbe.getByRole('link')).toHaveCount(1);
         await expect(douala.getByRole('link').nth(1)).toHaveAccessibleName(/Spacious home/);
@@ -251,6 +255,27 @@ try {
     }
   }
   for (const locale of ['en', 'fr']) {
+    for (const width of [320, 390, 768, 1440]) {
+      await check(`Home shows only reported property facts (${locale})`, width, 'card-facts', async page => {
+        const fr = locale === 'fr';
+        await page.goto(base);
+        const cards = page.getByTestId(/^listing-card-/).and(page.getByRole('link'));
+        await expect(cards).toHaveCount(4);
+        const facts = text => text.replace(/\s+/g, ' ').match(/\d+ (?:beds?|baths?|chambres?|salles? de bain)|\d[\d,. ]* m²/g) ?? [];
+        const verify = async (title, expected) => {
+          const card = cards.and(page.getByRole('link', { name: title }));
+          await expect(card).toBeVisible();
+          assert.deepEqual(facts(await card.innerText()), expected);
+          assert.deepEqual(facts(await card.getAttribute('aria-label')), expected);
+        };
+        await verify(/Bright apartment/, []);
+        await verify(/Furnished short stay/, fr ? ['0 chambre', '1 salle de bain'] : ['0 beds', '1 bath']);
+        await verify(/Calm apartment/, fr ? ['1 chambre', '84,5 m²'] : ['1 bed', '84.5 m²']);
+        await verify(/Spacious home/, fr
+          ? ['12 chambres', '10 salles de bain', '12 345,5 m²']
+          : ['12 beds', '10 baths', '12,345.5 m²']);
+      }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+    }
     for (const width of [320, 390]) {
       await check(`land discovery and plot area (${locale})`, width, 'land', async page => {
         const fr = locale === 'fr';

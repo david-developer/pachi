@@ -53,6 +53,23 @@ export function areaLabel(size: string | null, locale: Locale) {
   const value = Number(size).toLocaleString(locale === "fr" ? "fr-CM" : "en-CM");
   return `${value} m²`;
 }
+export function propertyFacts(
+  { bedrooms, bathrooms, size_sqm }: PublicListing["property"],
+  locale: Locale,
+  t: (key: string) => string,
+) {
+  const singular = (count: number) =>
+    count === 1 || (locale === "fr" && count === 0);
+  const beds =
+    bedrooms === null
+      ? null
+      : `${bedrooms} ${t(singular(bedrooms) ? "bed" : "beds")}`;
+  const baths =
+    bathrooms === null
+      ? null
+      : `${bathrooms} ${t(singular(bathrooms) ? "bath" : "baths")}`;
+  return { beds, baths, area: areaLabel(size_sqm, locale) };
+}
 export function locationLabel(listing: PublicListing) {
   return [listing.location.neighborhood, listing.location.city]
     .filter(Boolean)

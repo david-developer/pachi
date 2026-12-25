@@ -13,9 +13,9 @@ import {
 } from "react-native";
 import { useMarketplace } from "../../api";
 import {
-  areaLabel,
   locationLabel,
   pricePeriod,
+  propertyFacts,
   propertyLabel,
   purposeLabel,
 } from "../../format";
@@ -50,18 +50,17 @@ function HomeCard({
     t("inArea"),
     location.neighborhood || location.city,
   ].join(" ");
-  const area = areaLabel(property.size_sqm, locale);
+  const { beds, baths, area } = propertyFacts(property, locale, t);
+  const specs = [beds, baths, area].filter((value) => value !== null);
+  const isHome =
+    property.property_type === "APARTMENT" || property.property_type === "HOUSE";
   const facts = [
     listing.title,
     amount,
     type,
     locationLabel(listing),
     purposeLabel(purpose, locale),
-    property.bedrooms !== null &&
-      property.bedrooms + " " + t(property.bedrooms === 1 ? "bed" : "beds"),
-    property.bathrooms !== null &&
-      property.bathrooms + " " + t(property.bathrooms === 1 ? "bath" : "baths"),
-    area,
+    ...specs,
   ]
     .filter(Boolean)
     .join(", ");
@@ -156,6 +155,15 @@ function HomeCard({
         >
           {amount.replace(/ (\S+)$/, "\u00a0$1")}
         </Text>
+        {isHome && specs.length > 0 && (
+          <View style={styles.specs}>
+            {specs.map((label) => (
+              <Text key={label} style={styles.spec}>
+                {label}
+              </Text>
+            ))}
+          </View>
+        )}
       </Pressable>
     </Link>
   );
@@ -294,7 +302,20 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     paddingTop: 8,
     paddingHorizontal: 2,
-    flexGrow: 1,
+  },
+  specs: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 8,
+    paddingHorizontal: 2,
+    paddingTop: 1,
+  },
+  spec: {
+    maxWidth: "100%",
+    color: surface.secondary,
+    fontFamily: typography.body,
+    fontSize: 12,
+    lineHeight: 15,
   },
   price: {
     color: surface.secondary,

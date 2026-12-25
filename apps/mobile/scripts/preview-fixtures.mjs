@@ -39,7 +39,16 @@ const landInventory = [{
   property: { property_type: 'LAND', bedrooms: null, bathrooms: null, size_sqm: '725.5', furnishing: null },
   location: { ...saleHouse.location, neighborhood: 'Akwa' },
 }, saleHouse];
-const scenarios = new Set(['normal', 'land', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const factInventory = [
+  { bedrooms: null, bathrooms: null, size_sqm: null },
+  { bedrooms: 0, bathrooms: 1, size_sqm: null },
+  { bedrooms: 1, bathrooms: null, size_sqm: '84.5' },
+  { bedrooms: 12, bathrooms: 10, size_sqm: '12345.5' },
+].map((facts, index) => ({
+  ...testListings[index],
+  property: { ...testListings[index].property, ...facts },
+}));
+const scenarios = new Set(['normal', 'land', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -91,7 +100,8 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       requests.push({ path: url.pathname, query: url.search, method: request.method });
       if (url.pathname === '/__test/status') return reply(request, response, 200, { inventory: 'SYNTHETIC TEST ONLY', read_only: true, scenario: currentScenario });
       const publicPath = url.pathname.replace(/^\/v1/, '');
-      const inventory = currentScenario === 'land' ? landInventory : testListings;
+      const inventory = currentScenario === 'land' ? landInventory
+        : currentScenario === 'card-facts' ? factInventory : testListings;
       if (publicPath === '/public/listings') {
         if (currentScenario === 'unavailable' || currentScenario === 'fail-once' && failures++ === 0 || currentScenario === 'page-fail-once' && url.searchParams.has('cursor') && failures++ === 0) return reply(request, response, 503, { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' });
         if (currentScenario === 'slow-douala' && url.searchParams.get('city') === 'Douala') await new Promise(resolveDelay => setTimeout(resolveDelay, 1800));

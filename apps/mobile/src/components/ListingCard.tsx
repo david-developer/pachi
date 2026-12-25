@@ -5,9 +5,9 @@ import { useState } from "react";
 import { useMarketplace } from "../api";
 import { useLocale } from "../locale";
 import {
-  areaLabel,
   locationLabel,
   pricePeriod,
+  propertyFacts,
   propertyLabel,
   purposeLabel,
 } from "../format";
@@ -27,7 +27,7 @@ export function ListingCard({
     listing.media.find((media) => media.is_cover) ?? listing.media[0];
   const uri = client.mediaUrl(listing.id, cover);
   const failed = uri === failedUri;
-  const area = areaLabel(listing.property.size_sqm, locale);
+  const { beds, baths, area } = propertyFacts(listing.property, locale, t);
   const place = locationLabel(listing);
   const type = propertyLabel(listing.property.property_type, locale);
   return (
@@ -46,7 +46,9 @@ export function ListingCard({
           `${money(listing.price.amount_minor)} XAF ${pricePeriod(listing.price, locale)}`,
           type,
           place,
-          listing.property.property_type === "LAND" && area,
+          beds,
+          baths,
+          area,
         ]
           .filter(Boolean)
           .join(", ")}
@@ -103,22 +105,16 @@ export function ListingCard({
             </Text>
           </View>
           <View style={styles.specs}>
-            {listing.property.bedrooms !== null && (
+            {beds !== null && (
               <View style={styles.fact}>
                 <Icon name="bed" size={16} />
-                <Text style={styles.spec}>
-                  {listing.property.bedrooms}{" "}
-                  {t(listing.property.bedrooms === 1 ? "bed" : "beds")}
-                </Text>
+                <Text style={styles.spec}>{beds}</Text>
               </View>
             )}
-            {listing.property.bathrooms !== null && (
+            {baths !== null && (
               <View style={styles.fact}>
                 <Icon name="bath" size={16} />
-                <Text style={styles.spec}>
-                  {listing.property.bathrooms}{" "}
-                  {t(listing.property.bathrooms === 1 ? "bath" : "baths")}
-                </Text>
+                <Text style={styles.spec}>{baths}</Text>
               </View>
             )}
             {area !== null && (
