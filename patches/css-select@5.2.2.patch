@@ -1,0 +1,33 @@
+diff --git a/lib/esm/index.js b/lib/esm/index.js
+--- a/lib/esm/index.js
++++ b/lib/esm/index.js
+@@ -1,6 +1,8 @@
+-import * as DomUtils from "domutils";
++import * as domutils from "domutils";
++import { isTag } from "domhandler";
+ import boolbase from "boolbase";
+ import { compile as compileRaw, compileUnsafe, compileToken, } from "./compile.js";
+ import { getNextSiblings } from "./pseudo-selectors/subselects.js";
++const DomUtils = { ...domutils, isTag };
+ const defaultEquals = (a, b) => a === b;
+ const defaultOptions = {
+@@ -113,3 +115,2 @@
+ /** @deprecated Use the `pseudos` option instead. */
+ export { filters, pseudos, aliases } from "./pseudo-selectors/index.js";
+-//# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -28,5 +28,5 @@
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.aliases = exports.pseudos = exports.filters = exports.is = exports.selectOne = exports.selectAll = exports.prepareContext = exports._compileToken = exports._compileUnsafe = exports.compile = void 0;
+-var DomUtils = __importStar(require("domutils"));
++var DomUtils = Object.assign({}, require("domutils"), { isTag: require("domhandler").isTag });
+ var boolbase_1 = __importDefault(require("boolbase"));
+ var compile_js_1 = require("./compile.js");
+@@ -152,3 +152,2 @@
+ Object.defineProperty(exports, "pseudos", { enumerable: true, get: function () { return index_js_1.pseudos; } });
+ Object.defineProperty(exports, "aliases", { enumerable: true, get: function () { return index_js_1.aliases; } });
+-//# sourceMappingURL=index.js.map
+\ No newline at end of file

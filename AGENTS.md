@@ -26,7 +26,7 @@ Repository skills live in `.agents/skills` and allow normal automatic selection:
 - [pachi-ui-verification](.agents/skills/pachi-ui-verification/SKILL.md) for
   reproducing and checking web interactions with the existing browser tests.
 
-Use [$pachi-premium-ui](.agents/skills/pachi-premium-ui/SKILL.md) for all Pachi UI design work, including G3-I1. Follow the owner-selected logo reference and locked-palette guidance in [the visual identity](docs/design/pachi-visual-identity.md), preserving the latest Lovable-guided layouts and rendered review gates.
+Use [$pachi-premium-ui](.agents/skills/pachi-premium-ui/SKILL.md) for every Pachi UI task. The owner chose the [Pachi Mobile Discovery direction](docs/design/pachi-visual-identity.md#11-pachi-design-standard) on 2026-12-21 for current and future designs. Apply its typography, neutral surfaces, restrained brand color and clear task hierarchy on each screen in scope. Adapt the layout to the task and platform. Keep the approved logo geometry, functional safeguards and rendered review gates. Older hero and palette instructions are historical wherever they conflict with section 11. This decision covers design direction only.
 
 They can also be invoked explicitly as `$pachi-runtime-debugging` or
 `$pachi-ui-verification`. Use them when relevant, not for every repository task.

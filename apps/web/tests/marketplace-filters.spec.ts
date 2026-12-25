@@ -11,7 +11,7 @@ test('all supported filters roundtrip through the URL and reset to a fresh searc
   });
   const filters = {
     purpose: 'RENT', region: 'Littoral', city: 'Douala', neighborhood: 'Akwa', property_type: 'APARTMENT',
-    min_price: '100000', max_price: '400000', min_bedrooms: '2', furnishing: 'PARTLY_FURNISHED', sort: 'price_asc',
+    min_price: '100000', max_price: '400000', min_bedrooms: '2', min_bathrooms: '1', furnishing: 'PARTLY_FURNISHED', sort: 'price_asc',
   };
   await page.goto(`/listings?${new URLSearchParams(filters).toString()}`);
   await expect(page.getByRole('heading', { name: testListing.title })).toBeVisible();
@@ -27,9 +27,10 @@ test('all supported filters roundtrip through the URL and reset to a fresh searc
   await page.getByLabel('Min price', { exact: true }).fill('00050000');
   await page.getByLabel('Max price', { exact: true }).fill('150000');
   await page.locator('[name="min_bedrooms"]').fill('1');
+  await page.getByLabel('Bathrooms', { exact: false }).fill('2');
   await page.getByRole('combobox', { name: 'Furnishing', exact: true }).selectOption('FURNISHED');
   await page.getByRole('combobox', { name: 'Sort', exact: true }).selectOption('price_desc');
-  const expected = { purpose: 'SHORT_LET', region: 'Southwest', city: 'Buea', neighborhood: 'Molyko', property_type: 'ROOM', min_price: '50000', max_price: '150000', min_bedrooms: '1', furnishing: 'FURNISHED', sort: 'price_desc' };
+  const expected = { purpose: 'SHORT_LET', region: 'Southwest', city: 'Buea', neighborhood: 'Molyko', property_type: 'ROOM', min_price: '50000', max_price: '150000', min_bedrooms: '1', min_bathrooms: '2', furnishing: 'FURNISHED', sort: 'price_desc' };
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page).toHaveURL(`/listings?${new URLSearchParams(expected).toString()}`);
   await expect(page.getByRole('heading', { name: testListing.title })).toBeVisible();

@@ -243,7 +243,7 @@ prerequisites; existing suspended/deleted-account authentication limits remain.
 
 ## Local foundation
 
-Prerequisites: Node.js 24.21.0, pnpm 12.0.0, and Docker Compose. In a
+Prerequisites: Node.js 24.21.0, pnpm 12.10.0, and Docker Compose. In a
 fresh WSL terminal with `nvm` installed, activate the pinned toolchain before
 running repository commands:
 
@@ -251,7 +251,7 @@ running repository commands:
 nvm install 24.21.0
 nvm use 24.21.0
 corepack enable
-corepack install --global pnpm@12.0.0
+corepack install --global pnpm@12.10.0
 node --version
 pnpm --version
 ```
@@ -851,22 +851,20 @@ CI runs all three as ordinary failing steps (no `continue-on-error`).
   exact historical synthetic-test finding fingerprints are ignored; reasons are
   beside them in `.gitleaksignore`. No file/directory blanket exclusions.
 - [pnpm audit](https://pnpm.io/cli/audit) checks production AND development
-  dependencies at severity `low` and above; registry errors also fail. There are
-  exactly three temporary advisory exceptions, enforced by the policy checker:
-  `GHSA-86w9-cpqp-85rv` (node-forge), `GHSA-vfj7-8cjw-p6xm` (braces), and
-  `GHSA-hp3w-g68c-fv3c` (sprintf-js). All remain unfixed. The October 14 owner
-  decision accepts these exact risks once for development/CI only, with original
-  creation dates and risk history preserved. The maximum review window is 30 days
-  from the pinned October 14 assessment; all three block beginning **November 13,
-  2026 at 00:00 UTC**. No automatic extension or production deployment approval
-  is authorized; sensitive runtime exposure must be resolved separately.
+  dependencies at severity `low` and above. Registry errors fail the gate.
+  There are no active exceptions. The two historical minimatch decisions expired
+  on November 20, 2026. Expo SDK 55 fingerprint now uses minimatch 11.0.13
+  with a [compatibility patch](patches/README.md) for ignore paths.
+  Both Expo configuration packages retain the deepmerge removal backport.
+  The readiness checklist retains the expired, retired and withdrawn decisions.
+  Passing this gate does not authorize deployment.
   Source-map-js is remediated by its compatible
   1.2.2 lockfile resolution and is not excepted. Scoped overrides in
   `pnpm-workspace.yaml` fix upstream transitive pins. Metro 0.83.8 is required with image-size 2.0.3 because the old
   Metro passes filenames to the removed v1 API. Mobile exports exercise this
   compatibility; xcode's UUID v4 and query-string decoding retain their used APIs.
 - The October 6 Sharp and shell-quote findings are remediated, without new
-  exceptions: direct media Sharp is pinned to 0.35.5 (including its matching
+  exceptions: direct media Sharp is pinned to 0.35.6 (including its matching
   platform packages), and React DevTools resolves compatible shell-quote 1.11.0
   through the lockfile. The bounded dependency-security regression checks all
   resolutions, comment-following line terminators, JPEG/PNG/WebP processing,

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { emptyListingSearch, listingSearchParams, readListingSearch, validateListingSearch } from './listing-search.js';
 
-void test('XAF and bedroom filters require safe nonnegative integers and an ordered range', () => {
+void test('XAF, bedroom and bathroom filters require safe nonnegative integers and an ordered range', () => {
   for (const value of ['-1', '1.5', '1e3', 'NaN', 'Infinity', '9,000', '9007199254740992']) {
     assert.ok(validateListingSearch({ ...emptyListingSearch, min_price: value }).errors.min_price);
     assert.ok(validateListingSearch({ ...emptyListingSearch, min_bedrooms: value }).errors.min_bedrooms);
+    assert.ok(validateListingSearch({ ...emptyListingSearch, min_bathrooms: value }).errors.min_bathrooms);
   }
   assert.ok(validateListingSearch({ ...emptyListingSearch, min_price: '300000', max_price: '200000' }).errors.max_price);
   const valid = validateListingSearch({ ...emptyListingSearch, min_price: ' 000200000 ', max_price: '9007199254740991', min_bedrooms: '0' });
@@ -27,6 +28,14 @@ void test('a shared search retains only supported filters, without cursor or unk
   for (const unsupported of ['cursor', 'limit', 'private_address']) assert.equal(shared.has(unsupported), false);
   assert.deepEqual(readListingSearch(shared), validated.filters);
   assert.equal(listingSearchParams(emptyListingSearch).toString(), '');
+});
+
+void test('shared land searches retain explicit room filters without inventing defaults', () => {
+  for (const query of ['property_type=LAND', 'property_type=LAND&min_bedrooms=0&min_bathrooms=1']) {
+    const { filters, errors } = validateListingSearch(readListingSearch(new URLSearchParams(query)));
+    assert.deepEqual(errors, {});
+    assert.equal(listingSearchParams(filters).toString(), query);
+  }
 });
 
 void test('unsupported locations and filter options are rejected without fabricating alternatives', () => {
