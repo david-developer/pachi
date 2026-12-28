@@ -26,8 +26,8 @@ overrides:
   'express@5.2.1>qs': 6.16.2
   'body-parser@2.4.0>qs': 6.16.2
   # Released Forge patch stays within both Expo consumers' ^1.3.3 range.
-  '@expo/cli@55.0.11>node-forge': 1.4.5
-  '@expo/code-signing-certificates@0.0.6>node-forge': 1.4.5
+  '@expo/cli@55.0.11>node-forge': 1.5.0
+  '@expo/code-signing-certificates@0.0.6>node-forge': 1.5.0
   # Complete Expo #52602 backports remove the only deepmerge imports.
   '@expo/config@12.0.14>deepmerge': '-'
   '@expo/config@55.0.21>deepmerge': '-'
