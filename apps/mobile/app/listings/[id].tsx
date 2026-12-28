@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
   layout: { gap: 28 },
   wideLayout: { flexDirection: "row", alignItems: "flex-start", gap: 52 },
   main: { gap: 32 },
-  wideMain: { flex: 1, minWidth: 0 },
+  wideMain: { flex: 1, flexShrink: 1, minWidth: 0 },
   sidebar: { width: 320, gap: 24 },
   metrics: {
     flexDirection: "row",
