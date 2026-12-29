@@ -55,7 +55,10 @@ export class PublicListingController {
 
   private error(error: unknown, isSearch: boolean): Error {
     if (error instanceof IdentityError) {
-      if (error.code === 'PUBLIC_FILTER_INVALID' || error.code === 'PUBLIC_CURSOR_INVALID') return new BadRequestException('Listing filters are invalid');
+      if (isSearch && error.code === 'PUBLIC_CURSOR_INVALID') {
+        return new BadRequestException({ statusCode: 400, code: 'PUBLIC_CURSOR_INVALID', message: 'Listing cursor is invalid' });
+      }
+      if (error.code === 'PUBLIC_FILTER_INVALID') return new BadRequestException('Listing filters are invalid');
       if (error.code === 'PUBLIC_LISTING_NOT_FOUND') return new NotFoundException('Listing is not available');
     }
     return isSearch ? new BadRequestException('Listing search is unavailable') : new NotFoundException('Listing is not available');

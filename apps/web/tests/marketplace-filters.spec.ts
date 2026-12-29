@@ -401,3 +401,83 @@ test('invalid shared availability dates block search until corrected without cle
   await expect.poll(() => requests.length).toBe(1);
   expect(Object.fromEntries(requests[0]!.searchParams)).toEqual({ property_type: 'LAND', available_from: '2027-01-15' });
 });
+
+test('cursor restart keeps applied criteria and cards through failure, then replaces page one', async ({ page }) => {
+  await marketplaceFixture(page);
+  const filters = { property_type: 'LAND', min_size_sqm: '725.5', available_from: '2026-10-01', sort: 'price_desc' };
+  const requests: Record<string, string>[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/public/listings?**', async route => {
+    expect(route.request().method()).toBe('GET');
+    const params = Object.fromEntries(new URL(route.request().url()).searchParams);
+    requests.push(params);
+    if (params.cursor) return route.fulfill({ status: 400, json: { code: 'PUBLIC_CURSOR_INVALID' } });
+    if (requests.length === 3) return route.fulfill({ status: 503, json: {} });
+    const first = requests.length === 1;
+    if (!first) await pending;
+    return route.fulfill({ json: { items: [first ? testListing : testListings[1]], filters: {}, next_cursor: first ? 'old' : null, has_more: first } });
+  });
+  await page.goto('/listings?' + new URLSearchParams(filters));
+  const cards = page.locator('a.listingCard');
+  await expect(cards).toHaveCount(1);
+  const draft = page.locator('[name=available_from]');
+  await draft.fill('2027-02-01');
+  await page.getByRole('button', { name: 'Load more listings' }).click();
+  const restart = page.getByRole('button', { name: 'Restart results' });
+  await restart.click();
+  await expect(restart).toBeVisible();
+  await expect(cards).toContainText(testListing.title);
+  await restart.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(page.getByRole('button', { name: 'Restarting results…' })).toBeDisabled();
+  await expect(cards).toContainText(testListing.title);
+  release();
+  await expect(cards).toContainText(testListings[1]!.title);
+  await expect(cards).toHaveCount(1);
+  await expect(draft).toHaveValue('2027-02-01');
+  expect(requests).toEqual([filters, { ...filters, cursor: 'old' }, filters, filters]);
+});
+
+test('cursor restart is superseded by a changed search and Back restores the applied search', async ({ page }) => {
+  await marketplaceFixture(page);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let count = 0;
+  await page.route('**/api/public/listings?**', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('cursor')) return route.fulfill({ status: 400, json: { code: 'PUBLIC_CURSOR_INVALID' } });
+    const stale = ++count === 2;
+    if (stale) await pending;
+    const item = stale ? testListings[2] : params.has('city') ? testListing : testListings[1];
+    await route.fulfill({ json: { items: [item], filters: {}, next_cursor: 'old', has_more: true } });
+  });
+  await page.goto('/listings?city=Douala');
+  await page.getByRole('button', { name: 'Load more listings' }).click();
+  await page.getByRole('button', { name: 'Restart results' }).click();
+  await expect.poll(() => count).toBe(2);
+  const aborted = page.waitForEvent('requestfailed', request => request.url().includes('/api/public/listings?city=Douala'));
+  await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
+  await aborted;
+  release();
+  await expect(page.locator('a.listingCard')).toContainText(testListings[1]!.title);
+  await page.goBack();
+  await expect(page.locator('a.listingCard')).toContainText(testListing.title);
+  await expect(page.locator('[name=city]')).toHaveValue('Douala');
+});
+
+test('generic and filter 400 responses keep the same cursor retry', async ({ page }) => {
+  await marketplaceFixture(page);
+  const cursors: (string | null)[] = [];
+  await page.route('**/api/public/listings?**', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    if (cursor) return route.fulfill({ status: 400, json: cursors.length === 2 ? {} : { code: 'PUBLIC_FILTER_INVALID' } });
+    return route.fulfill({ json: { items: [testListing], filters: {}, next_cursor: 'same', has_more: true } });
+  });
+  await page.goto('/listings?city=Douala');
+  await page.getByRole('button', { name: 'Load more listings' }).click();
+  const retry = page.getByRole('button', { name: 'Try loading more again' });
+  await retry.click();
+  await expect(retry).toBeVisible();
+  expect(cursors).toEqual([null, 'same', 'same']);
+});

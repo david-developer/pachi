@@ -531,3 +531,18 @@ void test("editing the type removes only obsolete feedback", () => {
     errors,
   );
 });
+
+void test("only a classified page 400 requires a cursor restart", async () => {
+  for (const [status, reason, expected] of [
+    [400, "PUBLIC_CURSOR_INVALID", "invalid-cursor"],
+    [400, "PUBLIC_FILTER_INVALID", "unavailable"],
+    [400, undefined, "unavailable"],
+    [503, "PUBLIC_CURSOR_INVALID", "unavailable"],
+  ] as const) {
+    const client = createMarketplaceClient("https://api.example.test/v1", {
+      fetch: async () => json({ code: reason }, status),
+    });
+    await assert.rejects(client.search({ cursor: "old" }), code(expected));
+    await assert.rejects(client.search(), code("unavailable"));
+  }
+});

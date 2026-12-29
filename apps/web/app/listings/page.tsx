@@ -10,7 +10,7 @@ import type { ListingSearchErrors, ListingSearchFilters } from '../../lib/listin
 import { ListingCard, ListingSkeletons, MarketplaceFooter, MarketplaceHeader, purposeLabel } from '../components/marketplace';
 import './search-premium.css';
 
-type SearchError = { message: string; pagination: boolean };
+type SearchError = { message: string; pagination: boolean; restart: boolean };
 
 export default function PublicListingsPage() {
   return <div className="marketplacePage premiumSearchPage"><MarketplaceHeader active="listings" /><main className="marketplaceContainer" id="main-content"><header className="searchIntro"><p className="searchBreadcrumb"><Link href="/">Home</Link><span aria-hidden="true"> / </span>Property search</p><div className="searchEditorialHeading"><div><p className="eyebrow">A PLACE FOR WHAT’S NEXT</p><h1>Find your next place.</h1></div><p>Homes, rooms, land and commercial spaces.<br className="searchDesktopBreak" /> Explore Southwest and Littoral.</p></div></header><Suspense fallback={<section className="searchResults" aria-label="Loading listings"><ListingSkeletons count={6} /></section>}><ListingSearch /></Suspense></main><MarketplaceFooter /></div>;
@@ -23,7 +23,7 @@ function ListingSearch() {
   const [applied, setApplied] = useState<ListingSearchFilters>(emptyListingSearch);
   const [fieldErrors, setFieldErrors] = useState<ListingSearchErrors>({});
   const [result, setResult] = useState<PublicListingSearchResponse | null>(null);
-  const [loading, setLoading] = useState<'search' | 'more' | null>('search');
+  const [loading, setLoading] = useState<'search' | 'more' | 'restart' | null>('search');
   const [error, setError] = useState<SearchError | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const controller = useRef<AbortController | null>(null);
@@ -40,18 +40,24 @@ function ListingSearch() {
     if (input instanceof HTMLElement) input.focus();
   }, [fieldErrors, filtersOpen]);
 
-  const load = useCallback(async (filters: ListingSearchFilters, cursor?: string) => {
+  const load = useCallback(async (filters: ListingSearchFilters, cursor?: string, restart = false) => {
+    if ((cursor || restart) && controller.current && !controller.current.signal.aborted) return;
     controller.current?.abort();
     const current = ++requestSequence.current;
     const nextController = new AbortController();
     controller.current = nextController;
-    setLoading(cursor ? 'more' : 'search');
+    setLoading(restart ? 'restart' : cursor ? 'more' : 'search');
     setError(null);
-    if (!cursor) setResult(null);
+    if (!cursor && !restart) setResult(null);
+    let restartRequired = restart;
     const params = listingSearchParams(filters);
     if (cursor) params.set('cursor', cursor);
     try {
       const response = await fetch(`/api/public/listings?${params.toString()}`, { cache: 'no-store', signal: nextController.signal });
+      if (cursor && response.status === 400) {
+        const failure = await response.json();
+        restartRequired = failure?.code === 'PUBLIC_CURSOR_INVALID';
+      }
       if (!response.ok) throw new Error('Listing search is unavailable');
       const body = await response.json() as PublicListingSearchResponse;
       if (!Array.isArray(body.items) || typeof body.has_more !== 'boolean' || !(body.next_cursor === null || typeof body.next_cursor === 'string')) throw new Error('Listing search is unavailable');
@@ -67,9 +73,13 @@ function ListingSearch() {
       });
     } catch {
       if (nextController.signal.aborted || current !== requestSequence.current) return;
-      setError({ pagination: Boolean(cursor), message: cursor ? 'We couldn’t load more listings. Your results are still here.' : 'We couldn’t load listings right now. Please try again.' });
+      setError({ pagination: Boolean(cursor) || restart, restart: restartRequired,
+        message: restartRequired ? 'We couldn’t load more listings. Restart from the first page with your applied filters.' : cursor ? 'We couldn’t load more listings. Your results are still here.' : 'We couldn’t load listings right now. Please try again.' });
     } finally {
-      if (!nextController.signal.aborted && current === requestSequence.current) setLoading(null);
+      if (!nextController.signal.aborted && current === requestSequence.current) {
+        controller.current = null;
+        setLoading(null);
+      }
     }
   }, []);
 
@@ -203,8 +213,10 @@ function ListingSearch() {
         {error && !error.pagination && <div className="searchFeedback" role="alert"><h3>Listings are temporarily unavailable.</h3><p>{error.message}</p><button className="primary" type="button" onClick={() => { void load(appliedRef.current); }}>Try again</button></div>}
         {loading === 'search' && <ListingSkeletons count={6} />}
         {loading !== 'search' && result && (result.items.length ? <section className="listingGrid" aria-label="Public listings">{result.items.map((listing) => <ListingCard key={listing.id} listing={listing} />)}</section> : <div className="emptyResults searchFeedback"><p className="eyebrow">ROOM TO EXPLORE</p><h3>No listings match those filters.</h3><p>Try a different city or widen the purpose, property type or price range.</p><button className="primary" type="button" onClick={() => apply({ ...emptyListingSearch })}>Browse all properties</button></div>)}
-        {error?.pagination && <div className="searchFeedback" role="alert"><p>{error.message}</p><button className="secondary" type="button" onClick={() => { if (result?.next_cursor) void load(appliedRef.current, result.next_cursor); }}>Try loading more again</button></div>}
-        {result?.has_more && result.next_cursor && !error?.pagination && <div className="searchLoadMore"><button className="secondary" type="button" disabled={Boolean(loading)} onClick={() => { if (result.next_cursor) void load(appliedRef.current, result.next_cursor); }}>{loading === 'more' ? 'Loading more listings…' : 'Load more listings'}</button></div>}
+        {error?.pagination && <div className="searchFeedback" role="alert"><p>{error.message}</p><button className="secondary" type="button" onClick={() => { if (error.restart) void load(appliedRef.current, undefined, true);
+          else if (result?.next_cursor) void load(appliedRef.current, result.next_cursor);
+        }}>{error.restart ? 'Restart results' : 'Try loading more again'}</button></div>}
+        {result?.has_more && result.next_cursor && !error?.pagination && <div className="searchLoadMore"><button className="secondary" type="button" disabled={Boolean(loading)} onClick={() => { if (result.next_cursor) void load(appliedRef.current, result.next_cursor); }}>{loading === 'restart' ? 'Restarting results…' : loading === 'more' ? 'Loading more listings…' : 'Load more listings'}</button></div>}
       </section>
     </div>
   </>;

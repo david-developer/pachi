@@ -214,21 +214,21 @@ export default function Results() {
                   onAction={() => apply({})}
                 />
               )}
-              {listings.pageError && (
+              {listings.pageError && !listings.paging && (
                 <Notice
                   title={t("pageError")}
-                  message={t("pageErrorMessage")}
-                  action={t("retry")}
+                  message={t(listings.pageError === "restart" ? "restartMessage" : "pageErrorMessage")}
+                  action={t(listings.pageError === "restart" ? "restart" : "retry")}
                   onAction={() => {
                     void listings.loadMore();
                   }}
                   kind="error"
                 />
               )}
-              {listings.more && !listings.pageError && (
+              {listings.more && (!listings.pageError || listings.paging) && (
                 <Button
                   testID="load-more"
-                  label={t(listings.paging ? "loadingMore" : "more")}
+                  label={t(listings.pageError === "restart" ? "restarting" : listings.paging ? "loadingMore" : "more")}
                   onPress={() => {
                     void listings.loadMore();
                   }}

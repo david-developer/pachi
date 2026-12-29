@@ -275,7 +275,14 @@ paths:
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200': { description: Public listing results, content: { application/json: { schema: { $ref: '#/components/schemas/PublicListingSearchResponse' } } } }
-        '400': { description: Invalid public listing filters }
+        '400':
+          description: Invalid public listing filters or cursor. Only PUBLIC_CURSOR_INVALID permits restarting at page one with the same applied filters and sort.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, enum: [PUBLIC_CURSOR_INVALID] }
   /v1/public/listings/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:

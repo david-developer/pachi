@@ -24,6 +24,7 @@ export type MarketplaceErrorCode =
   | "timeout"
   | "unavailable"
   | "invalid-config"
+  | "invalid-cursor"
   | "invalid-query"
   | "aborted";
 
@@ -241,6 +242,7 @@ export function createMarketplaceClient(
   const request = async (
     path: string,
     signal?: AbortSignal,
+    paginating = false,
   ): Promise<unknown> => {
     if (!base || !Number.isFinite(timeoutMs) || timeoutMs <= 0)
       throw new MarketplaceError("invalid-config");
@@ -266,6 +268,11 @@ export function createMarketplaceClient(
         },
       );
       if (response.status === 404) throw new MarketplaceError("missing");
+      if (paginating && response.status === 400) {
+        const body: unknown = await response.json().catch(() => null);
+        if (record(body).code === "PUBLIC_CURSOR_INVALID")
+          throw new MarketplaceError("invalid-cursor");
+      }
       if (!response.ok) throw new MarketplaceError("unavailable");
       try {
         return await response.json();
@@ -290,7 +297,11 @@ export function createMarketplaceClient(
     ): Promise<PublicListingSearchResponse> {
       const params = serializeQuery(query).toString();
       const response = record(
-        await request(`/public/listings${params ? `?${params}` : ""}`, signal),
+        await request(
+          `/public/listings${params ? `?${params}` : ""}`,
+          signal,
+          Boolean(query.cursor),
+        ),
       );
       if (
         !Array.isArray(response.items) ||

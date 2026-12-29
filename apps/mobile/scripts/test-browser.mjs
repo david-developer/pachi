@@ -1060,6 +1060,32 @@ try {
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(cardLinks(page)).toHaveCount(2);
   });
+  for (const width of [320, 390, 768, 1440]) for (const locale of ['en', 'fr']) {
+    const fr = locale === 'fr';
+    await check(`pagination restart with applied plot filters (${locale})`, width, 'expired-page', async page => {
+      const start = preview.requests.length;
+      const filters = { property_type: 'LAND', min_size_sqm: '725.5', available_from: '2026-10-01', sort: 'price_desc' };
+      await page.goto(`${base}/listings?${new URLSearchParams(filters)}`);
+      await expect(cardLinks(page)).toHaveCount(1);
+      const more = page.getByRole('button', { name: fr ? 'Voir plus d’annonces' : 'Load more listings', exact: true });
+      await more.click();
+      const restart = page.getByRole('button', { name: fr ? 'Recharger les résultats' : 'Restart results', exact: true });
+      await expect(page.getByRole('alert')).toContainText(fr ? 'les filtres appliqués' : 'applied filters');
+      await expect(cardLinks(page)).toHaveCount(1);
+      await restart.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: resolve(evidenceDirectory, `restart-${locale}-${width}.png`) });
+      await restart.press('Enter');
+      await expect(restart).toBeVisible();
+      await expect(cardLinks(page)).toHaveCount(1);
+      await restart.evaluate(button => { button.click(); button.click(); });
+      await expect(cardLinks(page)).toHaveAccessibleName(/Updated plot/);
+      await expect(restart).toHaveCount(0);
+      await expect(more).toHaveCount(0);
+      const reads = preview.requests.slice(start).filter(request => request.path === '/v1/public/listings');
+      assert.deepEqual(reads.map(request => Object.fromEntries(new URLSearchParams(request.query))),
+        [filters, { ...filters, cursor: 'expired' }, filters, filters]);
+    }, { locale: fr ? 'fr-CM' : 'en-GB' });
+  }
   await check('pagination failure preserves cards and retries the same cursor once', 390, 'page-fail-once', async page => {
     await page.goto(`${base}/listings?purpose=RENT`);
     await expect(cardLinks(page)).toHaveCount(2);

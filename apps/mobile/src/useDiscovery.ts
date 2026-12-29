@@ -16,7 +16,7 @@ type SearchState = {
   cursor: string | null;
   more: boolean;
   paging: boolean;
-  pageError: boolean;
+  pageError: false | "retry" | "restart";
 };
 const initial = (key: string): SearchState => ({
   key,
@@ -94,13 +94,14 @@ export function useDiscovery(input: Query, enabled = true) {
       return;
     const current = generation.current;
     const cursor = state.cursor;
+    const restart = state.pageError === "restart";
     const controller = new AbortController();
     pageRequest.current = controller;
     busy.current = true;
-    setState((value) => ({ ...value, paging: true, pageError: false }));
+    setState((value) => ({ ...value, paging: true }));
     try {
       const response = await client.search(
-        { ...query, cursor },
+        restart ? query : { ...query, cursor },
         controller.signal,
       );
       if (current !== generation.current || controller.signal.aborted) return;
@@ -109,15 +110,20 @@ export function useDiscovery(input: Query, enabled = true) {
         throw new MarketplaceError("unavailable");
       setState((value) => ({
         ...value,
-        items: mergeListings(value.items, response.items),
+        items: mergeListings(restart ? [] : value.items, response.items),
         cursor: response.next_cursor,
         more: response.has_more,
         paging: false,
         pageError: false,
       }));
-    } catch {
-      if (current === generation.current && !controller.signal.aborted)
-        setState((value) => ({ ...value, paging: false, pageError: true }));
+    } catch (error) {
+      if (current !== generation.current || controller.signal.aborted) return;
+      const invalid = error instanceof MarketplaceError && error.code === "invalid-cursor";
+      setState((value) => ({
+        ...value,
+        paging: false,
+        pageError: restart || invalid ? "restart" : "retry",
+      }));
     } finally {
       if (current === generation.current) busy.current = false;
     }

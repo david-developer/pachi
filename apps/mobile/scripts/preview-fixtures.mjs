@@ -48,7 +48,7 @@ const factInventory = [
   ...testListings[index],
   property: { ...testListings[index].property, ...facts },
 }));
-const scenarios = new Set(['normal', 'land', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const scenarios = new Set(['normal', 'land', 'expired-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -103,6 +103,14 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       const inventory = currentScenario === 'land' ? landInventory
         : currentScenario === 'card-facts' ? factInventory : testListings;
       if (publicPath === '/public/listings') {
+        if (currentScenario === 'expired-page') {
+          if (url.searchParams.has('cursor')) return reply(request, response, 400, { code: 'PUBLIC_CURSOR_INVALID' });
+          const attempt = failures++;
+          if (attempt === 1) return reply(request, response, 503);
+          const result = searchFixture(url.searchParams, landInventory);
+          if (attempt === 0) return reply(request, response, 200, { ...result, has_more: true, next_cursor: 'expired' });
+          return reply(request, response, 200, { ...result, items: result.items.map(item => ({ ...item, title: 'TEST · Updated plot' })) });
+        }
         if (currentScenario === 'unavailable' || currentScenario === 'fail-once' && failures++ === 0 || currentScenario === 'page-fail-once' && url.searchParams.has('cursor') && failures++ === 0) return reply(request, response, 503, { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' });
         if (currentScenario === 'slow-douala' && url.searchParams.get('city') === 'Douala') await new Promise(resolveDelay => setTimeout(resolveDelay, 1800));
         if (currentScenario === 'slow-rent' && url.searchParams.get('purpose') === 'RENT') await new Promise(resolveDelay => setTimeout(resolveDelay, 1200));
