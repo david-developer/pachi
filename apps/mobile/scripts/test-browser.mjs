@@ -1089,6 +1089,8 @@ try {
     const before = preview.requests.length;
     await page.goto(`${base}/listings?city=Douala&max_price=1.5`);
     await expect(page.getByRole('heading', { name: 'Check your filters', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Remove filter:/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Remove filter: Douala', exact: true })).toBeVisible();
     await choose(page, 'Sort by', 'Price: high to low');
     await expect(page.getByRole('heading', { name: 'Make room for your needs.', exact: true })).toBeVisible();
     await expect(page.getByLabel('Maximum price (XAF)', { exact: true })).toHaveValue('1.5');

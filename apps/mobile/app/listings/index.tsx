@@ -68,8 +68,13 @@ export default function Results() {
     const search = serializeQuery(withoutCursor(next)).toString();
     router.replace(`/listings${search ? `?${search}` : ""}`);
   };
-  const chips = Object.entries(valid ? query : {}).filter(
-    ([key, value]) => value && !["sort", "limit", "cursor"].includes(key),
+  // Keep valid criteria available for correction. Type and plot size are linked.
+  const chips = Object.entries(query).filter(
+    ([key, value]) =>
+      value &&
+      !["sort", "limit", "cursor"].includes(key) &&
+      !validated.errors[key as keyof Query] &&
+      !(key === "property_type" && validated.errors.min_size_sqm),
   );
   const chipLabel = (key: string, value: string) => {
     if (key === "purpose") return purposeLabel(value, locale);
@@ -137,6 +142,10 @@ export default function Results() {
                   accessibilityRole="button"
                   accessibilityLabel={`${t("removeFilter")}: ${chipLabel(key, value!)}`}
                   onPress={() => {
+                    if (!valid) {
+                      setFiltersOpen(true);
+                      return;
+                    }
                     const next = { ...query };
                     delete next[key as keyof Query];
                     if (key === "property_type") delete next.min_size_sqm;
