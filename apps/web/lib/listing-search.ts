@@ -12,6 +12,7 @@ export type ListingSearchFilters = {
   min_bedrooms: string;
   min_bathrooms: string;
   furnishing: string;
+  available_from: string;
   sort: PublicListingSort;
 };
 
@@ -19,7 +20,7 @@ export type ListingSearchErrors = Partial<Record<keyof ListingSearchFilters, str
 
 export const emptyListingSearch: ListingSearchFilters = {
   purpose: '', region: '', city: '', neighborhood: '', property_type: '', min_size_sqm: '',
-  min_price: '', max_price: '', min_bedrooms: '', min_bathrooms: '', furnishing: '', sort: 'newest',
+  min_price: '', max_price: '', min_bedrooms: '', min_bathrooms: '', furnishing: '', available_from: '', sort: 'newest',
 };
 
 const filterKeys = Object.keys(emptyListingSearch) as (keyof ListingSearchFilters)[];
@@ -29,6 +30,9 @@ export function readListingSearch(params: URLSearchParams): ListingSearchFilters
   // Distinguish a malformed link from an empty optional form control.
   if (params.has('min_size_sqm') && (params.getAll('min_size_sqm').length !== 1 ||
       !filters.min_size_sqm || params.getAll('property_type').length > 1)) filters.min_size_sqm = '\u0000';
+  if (params.has('available_from') && (params.getAll('available_from').length !== 1 || !filters.available_from)) {
+    filters.available_from = '\u0000';
+  }
   return filters;
 }
 
@@ -42,6 +46,15 @@ export function validateListingSearch(input: ListingSearchFilters): { filters: L
   };
   for (const key of Object.keys(choices) as (keyof typeof choices)[]) {
     if ((filters[key] || key === 'sort') && !choices[key].includes(filters[key])) errors[key] = 'Choose an available option.';
+  }
+  if (filters.available_from) {
+    // Use the same UTC calendar round trip as the public listing store.
+    const day = filters.available_from;
+    const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+        new Date(Date.UTC(year, month - 1, date)).toISOString().slice(0, 10) !== day) {
+      errors.available_from = 'Enter one valid date in YYYY-MM-DD format.';
+    }
   }
   if (filters.min_size_sqm) {
     if (filters.property_type !== 'LAND' || !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(filters.min_size_sqm) ||

@@ -59,3 +59,15 @@ void test('plot size is LAND-only and malformed links cannot silently broaden a 
   assert.deepEqual(valid.errors, {});
   assert.equal(listingSearchParams(valid.filters).toString(), land + '725.5');
 });
+
+void test('availability accepts a single real calendar day and omits a cleared date', () => {
+  const parse = (value: string) => validateListingSearch(readListingSearch(new URLSearchParams('available_from=' + value)));
+  for (const value of ['', '2027-02-29', '2027-04-31', '2027-1-5', '2027-00-01', '2027-01-15T00:00:00Z',
+    '0099-12-31', '%202027-01-15', '2027-01-15&available_from=2027-01-15']) {
+    assert.ok(parse(value).errors.available_from, value);
+  }
+  const leap = parse('2028-02-29');
+  assert.deepEqual(leap.errors, {});
+  assert.equal(listingSearchParams(leap.filters).toString(), 'available_from=2028-02-29');
+  assert.equal(listingSearchParams({ ...leap.filters, available_from: '' }).toString(), '');
+});

@@ -92,11 +92,12 @@ function ListingSearch() {
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 900px)');
-    const update = () => setFiltersOpen(desktop.matches || Boolean(fieldErrors.min_size_sqm));
-    if (desktop.matches || fieldErrors.min_size_sqm) setFiltersOpen(true);
+    const reveal = Boolean(fieldErrors.min_size_sqm || fieldErrors.available_from || applied.available_from);
+    const update = () => setFiltersOpen(desktop.matches || reveal);
+    if (desktop.matches || reveal) setFiltersOpen(true);
     desktop.addEventListener('change', update);
     return () => desktop.removeEventListener('change', update);
-  }, [fieldErrors.min_size_sqm]);
+  }, [fieldErrors.min_size_sqm, fieldErrors.available_from, applied.available_from]);
 
   function change(key: keyof ListingSearchFilters, value: string) {
     setDraft((previous) => {
@@ -159,6 +160,7 @@ function ListingSearch() {
     applied.min_price && `From ${Number(applied.min_price).toLocaleString('en-CM')} XAF`,
     applied.max_price && `Up to ${Number(applied.max_price).toLocaleString('en-CM')} XAF`,
     applied.min_size_sqm && `Minimum plot size: ${applied.min_size_sqm} m²`,
+    applied.available_from && `Available from: ${applied.available_from}`,
     applied.min_bedrooms && `${applied.min_bedrooms}+ bedrooms`,
     applied.min_bathrooms && `${applied.min_bathrooms}+ bathrooms`,
     applied.furnishing && applied.furnishing.toLowerCase().replaceAll('_', ' '),
@@ -183,6 +185,10 @@ function ListingSearch() {
           <input {...descriptors('min_size_sqm')} inputMode="decimal" value={draft.min_size_sqm === '\u0000' ? '' : draft.min_size_sqm} onChange={(event) => change('min_size_sqm', event.target.value)} />
           {fieldError('min_size_sqm')}
         </label>}
+        <label className="searchField">Available from
+          <input {...descriptors('available_from')} placeholder="YYYY-MM-DD" value={draft.available_from === '\u0000' ? '' : draft.available_from} onChange={(event) => change('available_from', event.target.value)} />
+          {fieldError('available_from')}
+        </label>
         {(!land || draft.min_bedrooms) && <label className="searchField">Bedrooms<input {...descriptors('min_bedrooms')} type="text" inputMode="numeric" value={draft.min_bedrooms} onChange={(event) => change('min_bedrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bedrooms</span>{fieldError('min_bedrooms')}</label>}
         {(!land || draft.min_bathrooms) && <label className="searchField">Bathrooms<input {...descriptors('min_bathrooms')} type="text" inputMode="numeric" value={draft.min_bathrooms} onChange={(event) => change('min_bathrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bathrooms</span>{fieldError('min_bathrooms')}</label>}
         {(!land || draft.furnishing) && <label className="searchField">Furnishing<select {...descriptors('furnishing')} value={draft.furnishing} onChange={(event) => change('furnishing', event.target.value)}><option value="">Any furnishing</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select>{fieldError('furnishing')}</label>}

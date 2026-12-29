@@ -295,3 +295,109 @@ test('changing property type keeps unrelated price errors accessible', async ({ 
   await expect(price).toHaveAccessibleDescription(/whole/i);
   await expect(page.locator('[name=min_size_sqm]')).toHaveCount(0);
 });
+
+test('shared availability date filters plots through paging, edits, history and reset', async ({ page }, info) => {
+  await marketplaceFixture(page);
+  const plot = (suffix: string, date: string, amount: number) => ({
+    ...testListing, id: '00000000-0000-4000-8000-000000000' + suffix, title: 'TEST plot ' + suffix,
+    property: { property_type: 'LAND', size_sqm: '725.5', bedrooms: null, bathrooms: null, furnishing: null },
+    price: { ...testListing.price, amount_minor: amount }, available_from: date, expires_at: '2027-03-01T00:00:00Z',
+  });
+  const early = plot('211', '2027-01-14', 100000);
+  const late = plot('212', '2027-01-16', 200000);
+  const home = { ...testListing, available_from: late.available_from, expires_at: late.expires_at };
+  const requests: URL[] = [];
+  await page.route('**/api/public/listings?**', route => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    const params = url.searchParams;
+    const items = [early, late, home].filter(item =>
+      (!params.has('property_type') || item.property.property_type === params.get('property_type')) &&
+      (!params.has('min_size_sqm') || Number(item.property.size_sqm) >= Number(params.get('min_size_sqm'))) &&
+      item.available_from >= (params.get('available_from') ?? ''));
+    if (params.get('sort') === 'price_desc') items.sort((a, b) => b.price.amount_minor - a.price.amount_minor);
+    const paged = params.has('sort') && items.length > 1;
+    const more = paged && !params.has('cursor');
+    return route.fulfill({ json: { items: !paged ? items : more ? items.slice(0, 1) : items.slice(1),
+      filters: {}, next_cursor: more ? 'second' : null, has_more: more } });
+  });
+  const cards = page.locator('a.listingCard');
+  const ids = () => cards.evaluateAll(links => links.map(link => link.getAttribute('href')?.split('/').pop()));
+  const date = page.locator('[name=available_from]');
+  const apply = page.getByRole('button', { name: 'Apply filters' });
+  const filters = { property_type: 'LAND', min_size_sqm: '725.5', available_from: '2027-01-15' };
+  await page.goto('/listings?' + new URLSearchParams(filters));
+  await expect(cards.first()).toBeVisible();
+  await info.attach('shared-link', { body: JSON.stringify({ query: requests.at(-1)?.search, ids: await ids() }), contentType: 'application/json' });
+  await info.attach('shared-results', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+  expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual(filters);
+  expect(await ids()).toEqual([late.id]);
+  await expect(date).toHaveValue(filters.available_from);
+  await expect(page.locator('.searchChip')).toContainText(['Available from: 2027-01-15']);
+  await date.fill(early.available_from);
+  await expect(cards).toHaveCount(1);
+  await apply.click();
+  await expect(cards).toHaveCount(2);
+  expect(await ids()).toEqual([early.id, late.id]);
+  await page.locator('[name=sort]').selectOption('price_desc');
+  await apply.click();
+  await expect(cards).toHaveCount(1);
+  expect(await ids()).toEqual([late.id]);
+  const sorted = { ...filters, available_from: early.available_from, sort: 'price_desc' };
+  expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual(sorted);
+  await date.fill('2027-01-17');
+  await page.getByRole('button', { name: 'Load more listings' }).click();
+  await expect(cards).toHaveCount(2);
+  expect(await ids()).toEqual([late.id, early.id]);
+  expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ ...sorted, cursor: 'second' });
+  await apply.click();
+  await expect(page.getByText('No listings match those filters.')).toBeVisible();
+  await page.goBack();
+  await expect(date).toHaveValue(early.available_from);
+  await expect(cards).toHaveCount(1);
+  expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual(sorted);
+  await date.clear();
+  await apply.click();
+  await expect.poll(() => requests.at(-1)!.searchParams.has('available_from')).toBe(false);
+  await expect(page.locator('.searchChip').filter({ hasText: 'Available from' })).toHaveCount(0);
+  await page.goBack();
+  await expect(date).toHaveValue(early.available_from);
+  await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
+  await expect(cards).toHaveCount(3);
+  expect(requests.at(-1)!.search).toBe('');
+  await expect(date).toHaveValue('');
+});
+
+test('invalid shared availability dates block search until corrected without clearing price errors', async ({ page }) => {
+  await marketplaceFixture(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: URL[] = [];
+  await page.route('**/api/public/listings?**', route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({ json: { items: [], filters: {}, next_cursor: null, has_more: false } });
+  });
+  const date = page.getByRole('textbox', { name: /Available from/ });
+  const price = page.locator('[name=min_price]');
+  const apply = page.getByRole('button', { name: 'Apply filters' });
+  for (const value of ['', '2027-02-29', '2027-01-15&available_from=2027-01-16']) {
+    await page.goto('/listings?property_type=LAND&available_from=' + value);
+    await expect(date).toBeVisible();
+    await expect(date).toHaveAccessibleDescription(/YYYY-MM-DD/);
+    await apply.click();
+    await expect(date).toBeFocused();
+    expect(requests).toHaveLength(0);
+    await price.fill('1.5');
+    await apply.click();
+    await expect(price).toHaveAccessibleDescription(/whole/);
+    await date.fill('2027-01-15');
+    await expect(price).toHaveAccessibleDescription(/whole/);
+    await apply.click();
+    await expect(price).toBeFocused();
+    expect(requests).toHaveLength(0);
+  }
+  await price.clear();
+  await apply.click();
+  await expect(page.locator('.searchChip').filter({ hasText: 'Available from: 2027-01-15' })).toBeVisible();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(Object.fromEntries(requests[0]!.searchParams)).toEqual({ property_type: 'LAND', available_from: '2027-01-15' });
+});
