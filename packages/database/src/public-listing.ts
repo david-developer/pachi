@@ -4,7 +4,7 @@ import { readPublicListingVisibilities, readPublicListingVisibility } from './li
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 type NormalizedFilters = PublicListingFilters & { limit: number; sort: 'newest' | 'price_asc' | 'price_desc' };
-type Candidate = { id: string; approved_at: Date; amount_minor: number | string | null };
+type Candidate = { id: string; approved_at: string; amount_minor: number | string | null };
 type PublicRow = {
   id: string; purpose: string; title: string; description: string;
   currency: string; amount_minor: number | string; pricing_period: string; negotiable: boolean;
@@ -177,7 +177,9 @@ export class PublicListingStore {
         : this.client`AND (ov.amount_minor < ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id < ${cursor.id}))`;
     const plotSize = filters.minSizeSqm === undefined ? this.client``
       : this.client`AND p.size_sqm >= ${filters.minSizeSqm}::numeric AND p.size_sqm < 'Infinity'::numeric`;
-    const rows = await this.client<Candidate[]>`SELECT l.id,l.approved_at,ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? this.client`AND l.purpose=${filters.purpose}` : this.client``} ${filters.region ? this.client`AND p.region=${filters.region}` : this.client``} ${filters.city ? this.client`AND lower(p.city)=lower(${filters.city})` : this.client``} ${filters.neighborhood ? this.client`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : this.client``} ${filters.propertyType ? this.client`AND p.property_type=${filters.propertyType}` : this.client``} ${plotSize} ${filters.minPrice !== undefined ? this.client`AND ov.amount_minor>=${filters.minPrice}` : this.client``} ${filters.maxPrice !== undefined ? this.client`AND ov.amount_minor<=${filters.maxPrice}` : this.client``} ${filters.minBedrooms !== undefined ? this.client`AND p.bedrooms>=${filters.minBedrooms}` : this.client``} ${filters.minBathrooms !== undefined ? this.client`AND p.bathrooms>=${filters.minBathrooms}` : this.client``} ${filters.furnishing ? this.client`AND p.furnishing=${filters.furnishing}` : this.client``} ${filters.availableFrom ? this.client`AND ov.available_from>=${filters.availableFrom}` : this.client``} ${cursorClause} ORDER BY ${this.client.unsafe(order)} LIMIT 100`;
+    const rows = await this.client<Candidate[]>`SELECT l.id,
+      to_char(l.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
+      ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? this.client`AND l.purpose=${filters.purpose}` : this.client``} ${filters.region ? this.client`AND p.region=${filters.region}` : this.client``} ${filters.city ? this.client`AND lower(p.city)=lower(${filters.city})` : this.client``} ${filters.neighborhood ? this.client`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : this.client``} ${filters.propertyType ? this.client`AND p.property_type=${filters.propertyType}` : this.client``} ${plotSize} ${filters.minPrice !== undefined ? this.client`AND ov.amount_minor>=${filters.minPrice}` : this.client``} ${filters.maxPrice !== undefined ? this.client`AND ov.amount_minor<=${filters.maxPrice}` : this.client``} ${filters.minBedrooms !== undefined ? this.client`AND p.bedrooms>=${filters.minBedrooms}` : this.client``} ${filters.minBathrooms !== undefined ? this.client`AND p.bathrooms>=${filters.minBathrooms}` : this.client``} ${filters.furnishing ? this.client`AND p.furnishing=${filters.furnishing}` : this.client``} ${filters.availableFrom ? this.client`AND ov.available_from>=${filters.availableFrom}` : this.client``} ${cursorClause} ORDER BY ${this.client.unsafe(order)} LIMIT 100`;
     return rows;
   }
 }
@@ -206,9 +208,26 @@ function normalize(input: PublicListingFilters): NormalizedFilters {
   return result;
 }
 function signature(filters: PublicListingFilters): string { return JSON.stringify({ ...filters, cursor: undefined }); }
-function encodeCursor(filters: PublicListingFilters, candidate: Candidate): string { const value = filters.sort === 'newest' ? new Date(candidate.approved_at).toISOString() : String(candidate.amount_minor); return Buffer.from(JSON.stringify({ sort: filters.sort, value, id: candidate.id, signature: signature(filters) })).toString('base64url'); }
-function cursorFromCandidate(filters: PublicListingFilters, candidate: Candidate): Cursor { return { sort: filters.sort ?? 'newest', value: filters.sort === 'newest' ? new Date(candidate.approved_at).toISOString() : String(candidate.amount_minor), id: candidate.id, signature: signature(filters) }; }
-function decodeCursor(filters: PublicListingFilters): Cursor | null { if (!filters.cursor) return null; try { const value = JSON.parse(Buffer.from(filters.cursor,'base64url').toString('utf8')) as Cursor; if (value.signature !== signature(filters) || value.sort !== filters.sort) throw new Error(); return value; } catch { throw new IdentityError('PUBLIC_CURSOR_INVALID', 'Listing pagination cursor is invalid'); } }
+function encodeCursor(filters: NormalizedFilters, candidate: Candidate): string {
+  return Buffer.from(JSON.stringify(cursorFromCandidate(filters, candidate))).toString('base64url');
+}
+function cursorFromCandidate(filters: NormalizedFilters, candidate: Candidate): Cursor {
+  // Keep PostgreSQL microseconds for both public pages and internal eligibility scans.
+  const value = filters.sort === 'newest' ? candidate.approved_at : String(candidate.amount_minor);
+  return { sort: filters.sort, value, id: candidate.id, signature: signature(filters) };
+}
+function decodeCursor(filters: PublicListingFilters): Cursor | null {
+  if (!filters.cursor) return null;
+  try {
+    const cursor = JSON.parse(Buffer.from(filters.cursor, 'base64url').toString('utf8')) as Cursor;
+    if (cursor.signature !== signature(filters) || cursor.sort !== filters.sort) throw new Error();
+    // Legacy millisecond anchors are ambiguous. Restart with the same filters instead.
+    if (cursor.sort === 'newest' && (typeof cursor.value !== 'string'
+      || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{6}Z$/.test(cursor.value)
+      || !validIsoDate(cursor.value.slice(0, 10)))) throw new Error();
+    return cursor;
+  } catch { throw new IdentityError('PUBLIC_CURSOR_INVALID', 'Listing pagination cursor is invalid'); }
+}
 function numberOrNull(value: number | string | null): number | null { return value === null ? null : Number(value); }
 function validIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);

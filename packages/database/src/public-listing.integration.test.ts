@@ -18,6 +18,68 @@ if (process.env.DATABASE_TEST_URL) {
   assert.equal(url.pathname, '/pachi_test');
 }
 
+void integration('newest cursor preserves microseconds, UUID ties and filter binding', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const store = new PublicListingStore(client, true);
+    const authority = new AuthorityRiskStore(client);
+    const first = await createPublishedFixture(client, false, 725.5);
+    const tied = [await createPublishedFixture(client, false, 725.5), await createPublishedFixture(client, false, 725.5)];
+    const last = await createPublishedFixture(client, false, 725.5);
+    for (const row of [first, ...tied]) await authority.evaluate(row.relationshipId);
+    await client`UPDATE listings SET approved_at = CASE id
+      WHEN ${first.listingId} THEN '2026-10-01 12:00:00.123900+00'::timestamptz
+      WHEN ${last.listingId} THEN '2026-10-01 12:00:00.122000+00'::timestamptz
+      ELSE '2026-10-01 12:00:00.123400+00'::timestamptz END`;
+    const query = { propertyType: 'LAND', minSizeSqm: '725.5', limit: 1 };
+    const expected = [first.listingId, ...tied.map(item => item.listingId).sort().reverse(), last.listingId];
+    assert.deepEqual((await store.search({ ...query, limit: 20 })).items.map(item => item.id), expected);
+    let page = await store.search(query);
+    const cursor = page.next_cursor;
+    assert.ok(cursor);
+    await assert.rejects(store.search({ ...query, minSizeSqm: '725.51', cursor }), { code: 'PUBLIC_CURSOR_INVALID' });
+    const anchor = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { value: string };
+    assert.equal(anchor.value, '2026-10-01T12:00:00.123900Z');
+    const legacy = Buffer.from(JSON.stringify({ ...anchor, value: '2026-10-01T12:00:00.123Z' })).toString('base64url');
+    await assert.rejects(store.search({ ...query, cursor: legacy }), { code: 'PUBLIC_CURSOR_INVALID' });
+    for (const [index, id] of expected.entries()) {
+      assert.deepEqual(page.items.map(item => item.id), [id], `newest page ${index + 1}`);
+      assert.equal(page.has_more, index < expected.length - 1);
+      assert.equal(page.next_cursor !== null, page.has_more);
+      if (page.next_cursor) page = await store.search({ ...query, cursor: page.next_cursor });
+    }
+  } finally { await client.end(); }
+});
+
+void integration('newest cursor scans through a full batch of ineligible candidates', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    // Fill one complete internal batch with published rows lacking approved authority.
+    for (let i = 0; i < 100; i++) await createPublishedFixture(client, true);
+    const first = await createPublishedFixture(client);
+    const last = await createPublishedFixture(client);
+    await new AuthorityRiskStore(client).evaluate(first.relationshipId);
+    await client`UPDATE listings SET approved_at = CASE id
+      WHEN ${first.listingId} THEN '2026-10-01 12:00:00.124000+00'::timestamptz
+      WHEN ${last.listingId} THEN '2026-10-01 12:00:00.123400+00'::timestamptz
+      ELSE '2026-10-01 12:00:00.123900+00'::timestamptz END`;
+    const store = new PublicListingStore(client, true);
+    assert.equal((await store.detail(last.listingId)).id, last.listingId);
+    const page = await store.search({ limit: 1 });
+    const full = await store.search({ limit: 2 });
+    assert.deepEqual(page.items.map(item => item.id), [first.listingId]);
+    assert.deepEqual({ hasMore: page.has_more, loaded: full.items.length }, { hasMore: true, loaded: 2 });
+    assert.deepEqual(full.items.map(item => item.id), [first.listingId, last.listingId]);
+    assert.ok(page.next_cursor);
+    const end = await store.search({ limit: 1, cursor: page.next_cursor });
+    assert.deepEqual(end.items.map(item => item.id), [last.listingId]);
+    assert.equal(end.has_more, false);
+    assert.equal(end.next_cursor, null);
+  } finally { await client.end(); }
+});
+
 void integration('minimum plot size is inclusive, visibility guarded and bound to each page', async () => {
   const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
   try {
