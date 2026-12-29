@@ -6,6 +6,7 @@ export type ListingSearchFilters = {
   city: string;
   neighborhood: string;
   property_type: string;
+  min_size_sqm: string;
   min_price: string;
   max_price: string;
   min_bedrooms: string;
@@ -17,14 +18,18 @@ export type ListingSearchFilters = {
 export type ListingSearchErrors = Partial<Record<keyof ListingSearchFilters, string>>;
 
 export const emptyListingSearch: ListingSearchFilters = {
-  purpose: '', region: '', city: '', neighborhood: '', property_type: '',
+  purpose: '', region: '', city: '', neighborhood: '', property_type: '', min_size_sqm: '',
   min_price: '', max_price: '', min_bedrooms: '', min_bathrooms: '', furnishing: '', sort: 'newest',
 };
 
 const filterKeys = Object.keys(emptyListingSearch) as (keyof ListingSearchFilters)[];
 
 export function readListingSearch(params: URLSearchParams): ListingSearchFilters {
-  return Object.fromEntries(filterKeys.map((key) => [key, params.get(key) || emptyListingSearch[key]])) as ListingSearchFilters;
+  const filters = Object.fromEntries(filterKeys.map((key) => [key, params.get(key) || emptyListingSearch[key]])) as ListingSearchFilters;
+  // Distinguish a malformed link from an empty optional form control.
+  if (params.has('min_size_sqm') && (params.getAll('min_size_sqm').length !== 1 ||
+      !filters.min_size_sqm || params.getAll('property_type').length > 1)) filters.min_size_sqm = '\u0000';
+  return filters;
 }
 
 export function validateListingSearch(input: ListingSearchFilters): { filters: ListingSearchFilters; errors: ListingSearchErrors } {
@@ -37,6 +42,12 @@ export function validateListingSearch(input: ListingSearchFilters): { filters: L
   };
   for (const key of Object.keys(choices) as (keyof typeof choices)[]) {
     if ((filters[key] || key === 'sort') && !choices[key].includes(filters[key])) errors[key] = 'Choose an available option.';
+  }
+  if (filters.min_size_sqm) {
+    if (filters.property_type !== 'LAND' || !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(filters.min_size_sqm) ||
+        Number(filters.min_size_sqm) === 0) {
+      errors.min_size_sqm = 'Select Land and enter 0.01 to 999999999999.99 m² with up to two decimal places.';
+    } else filters.min_size_sqm = String(Number(filters.min_size_sqm));
   }
   if (filters.city.length > 120) errors.city = 'Use a city name of 120 characters or fewer.';
   if (filters.neighborhood.length > 160) errors.neighborhood = 'Use a neighborhood name of 160 characters or fewer.';

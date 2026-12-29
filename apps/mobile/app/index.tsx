@@ -19,6 +19,8 @@ import {
 import {
   parseQueryParams,
   serializeQuery,
+  changeFilter,
+  remainingErrors,
   validateQuery,
   type QueryErrors,
 } from "../src/data/marketplace";
@@ -128,6 +130,11 @@ function WideHome({
         1280,
       )
     : null;
+  const change = (key: keyof PublicListingQuery, value: string) => {
+    const next = changeFilter(criteria, key, value);
+    setCriteria(next);
+    setErrors((current) => remainingErrors(current, next, key));
+  };
   const search = () => {
     const result = validateQuery({
       ...criteria,
@@ -237,7 +244,7 @@ function WideHome({
               label={t("city")}
               testID="city-input"
               value={city}
-              onChangeText={(city) => setCriteria({ ...criteria, city })}
+              onChangeText={(city) => change("city", city)}
               placeholder={t("cityPlaceholder")}
               error={errors.city ? t(errors.city) : undefined}
             />
@@ -255,30 +262,29 @@ function WideHome({
                       }),
                     ),
                   ]}
-                  onChange={(value) => {
-                    const next = { ...criteria };
-                    if (value)
-                      next.property_type = value as NonNullable<
-                        PublicListingQuery["property_type"]
-                      >;
-                    else delete next.property_type;
-                    setCriteria(next);
-                  }}
+                  onChange={(value) => change("property_type", value)}
                 />
               </View>
               <View style={styles.half}>
                 <Field
                   label={t("budget")}
                   value={budget}
-                  onChangeText={(max_price) =>
-                    setCriteria({ ...criteria, max_price })
-                  }
+                  onChangeText={(value) => change("max_price", value)}
                   numeric
                   placeholder={t("anyBudget")}
                   error={errors.max_price ? t(errors.max_price) : undefined}
                 />
               </View>
             </View>
+            {criteria.property_type === "LAND" && (
+              <Field
+                decimal
+                label={t("minSize")}
+                value={criteria.min_size_sqm ?? ""}
+                onChangeText={(value) => change("min_size_sqm", value)}
+                error={errors.min_size_sqm ? t(errors.min_size_sqm) : undefined}
+              />
+            )}
             <Button label={t("homeSearch")} onPress={search} />
             <Text style={styles.searchHint}>{t("cityHint")}</Text>
           </View>

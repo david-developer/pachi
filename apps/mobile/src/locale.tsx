@@ -104,6 +104,9 @@ export const strings = {
     invalid: "Check your filters",
     invalid_option: "Choose a supported option.",
     too_long: "Use a shorter value.",
+    minSize: "Minimum plot size (m²)",
+    invalid_size:
+      "Select Land and enter 0.01 to 999999999999.99 m² with up to two decimal places.",
     whole_number: "Enter a whole, non-negative number.",
     price_range: "Maximum price must be at least the minimum.",
     invalid_date: "Enter a valid date as YYYY-MM-DD.",
@@ -217,6 +220,9 @@ export const strings = {
     invalid: "Vérifiez vos filtres",
     invalid_option: "Choisissez une option prise en charge.",
     too_long: "Saisissez une valeur plus courte.",
+    minSize: "Superficie minimale du terrain (m²)",
+    invalid_size:
+      "Choisissez Terrain et saisissez de 0,01 à 999999999999,99 m² avec deux décimales maximum.",
     whole_number: "Saisissez un nombre entier positif ou nul.",
     price_range: "Le prix maximum doit être supérieur ou égal au minimum.",
     invalid_date: "Saisissez une date valide au format AAAA-MM-JJ.",

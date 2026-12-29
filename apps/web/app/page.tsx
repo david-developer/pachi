@@ -17,6 +17,10 @@ export default function MarketplaceHomePage() {
   const [propertyType, setPropertyType] = useState('');
   const [budget, setBudget] = useState('');
   const [budgetError, setBudgetError] = useState('');
+  // Keep the controls mounted and visible if the last value is erased after resize.
+  const [secondaryEdited, setSecondaryEdited] = useState(false);
+  const [plotSize, setPlotSize] = useState('');
+  const [sizeError, setSizeError] = useState('');
   const [listings, setListings] = useState<PublicListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -43,12 +47,13 @@ export default function MarketplaceHomePage() {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const checked = validateListingSearch(homeFilters);
-    if (checked.errors.max_price) { setBudgetError(checked.errors.max_price); return; }
-    setBudgetError('');
+    setBudgetError(checked.errors.max_price ?? '');
+    setSizeError(checked.errors.min_size_sqm ?? '');
+    if (Object.keys(checked.errors).length) return;
     router.push(`/listings?${listingSearchParams(checked.filters).toString()}`);
   }
 
-  const homeFilters = { ...emptyListingSearch, purpose, region, city, property_type: propertyType, max_price: budget };
+  const homeFilters = { ...emptyListingSearch, purpose, region, city, property_type: propertyType, min_size_sqm: plotSize, max_price: budget };
   const advancedSearch = `/listings?${listingSearchParams(homeFilters).toString()}`;
   const heroListing = listings.find(listing => listing.media.some(media => media.widths.length > 0));
   // Public inventory supplies approved coarse locations; this is not a city taxonomy.
@@ -75,10 +80,14 @@ export default function MarketplaceHomePage() {
             <div className="homeSearchFields">
               <label className="homeRegionField"><span>Region</span><select name="region" value={region} onChange={event => setRegion(event.target.value)}><option value="">Southwest &amp; Littoral</option><option value="Southwest">Southwest</option><option value="Littoral">Littoral</option></select></label>
               <label className="homeCityField"><span><span className="homeDesktopOnly">City or municipality</span><span className="homeMobileOnly">Where would you like to live?</span></span><span className="homeLocationInput"><PropertyFactIcon kind="location" /><input name="city" value={city} maxLength={120} onChange={event => setCity(event.target.value)} placeholder="Search city or municipality" autoComplete="address-level2" /></span></label>
-              <div className="homeSecondaryFilters homeMobileOnly">
-                <label><span>Property type</span><select name="property_type" value={propertyType} onChange={event => setPropertyType(event.target.value)}><option value="">Any type</option><option value="HOUSE">House</option><option value="APARTMENT">Apartment</option><option value="ROOM">Room</option><option value="LAND">Land</option><option value="COMMERCIAL">Commercial space</option></select></label>
-                <label><span>Budget <small>(max. XAF)</small></span><input name="max_price" aria-label="Budget (maximum XAF)" type="number" inputMode="numeric" min="0" step="1" max="9007199254740991" value={budget} onChange={event => { setBudget(event.target.value); setBudgetError(''); }} placeholder="Any price" aria-invalid={!!budgetError} aria-describedby={budgetError ? 'home-budget-error' : undefined} /></label>
+              <div className={`homeSecondaryFilters ${secondaryEdited ? 'homeSecondaryActive' : 'homeMobileOnly'}`}>
+                <label><span>Property type</span><select name="property_type" value={propertyType} onChange={event => { setSecondaryEdited(true); setPropertyType(event.target.value); setPlotSize(''); setSizeError(''); }}><option value="">Any type</option><option value="HOUSE">House</option><option value="APARTMENT">Apartment</option><option value="ROOM">Room</option><option value="LAND">Land</option><option value="COMMERCIAL">Commercial space</option></select></label>
+                <label><span>Budget <small>(max. XAF)</small></span><input name="max_price" aria-label="Budget (maximum XAF)" type="number" inputMode="numeric" min="0" step="1" max="9007199254740991" value={budget} onChange={event => { setSecondaryEdited(true); setBudget(event.target.value); setBudgetError(''); }} placeholder="Any price" aria-invalid={!!budgetError} aria-describedby={budgetError ? 'home-budget-error' : undefined} /></label>
+                {propertyType === 'LAND' && <label className="homePlotSize"><span>Minimum plot size (m²)</span>
+                  <input name="min_size_sqm" inputMode="decimal" value={plotSize} onChange={event => { setPlotSize(event.target.value); setSizeError(''); }} aria-invalid={!!sizeError} aria-describedby={sizeError ? 'home-size-error' : undefined} />
+                </label>}
               </div>
+              {sizeError && <p className="homeBudgetError" id="home-size-error" role="alert">{sizeError}</p>}
               {budgetError && <p className="homeBudgetError" id="home-budget-error" role="alert">{budgetError}</p>}
               <button className="primary homeSearchSubmit" type="submit"><svg className="homeDesktopOnly" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.8" /><path d="m13 13 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg><span className="homeDesktopOnly">Search properties</span><span className="homeMobileOnly">Find a home</span><span aria-hidden="true">→</span></button>
             </div>

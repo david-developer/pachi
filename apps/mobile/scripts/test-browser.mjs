@@ -290,9 +290,14 @@ try {
         await search.click();
         await page.getByRole('radio', { name: fr ? 'Acheter' : 'Buy', exact: true }).click();
         await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
+        const minimum = page.getByLabel(fr ? 'Superficie minimale du terrain (m²)' : 'Minimum plot size (m²)', { exact: true });
+        await minimum.fill('0');
+        await search.click();
+        await expect(page.getByText(fr ? /Choisissez Terrain/ : /Select Land/)).toBeVisible();
+        await minimum.fill(fr ? '725,5' : '725.50');
         await search.click();
         await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
-        assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE', property_type: 'LAND' });
+        assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE', property_type: 'LAND', min_size_sqm: '725.5' });
         await expect(cardLinks(page)).toHaveCount(1);
         await expect(plot).toContainText(area);
         await expect(plot).toHaveAccessibleName(areaPattern);
@@ -302,8 +307,76 @@ try {
         const label = page.getByText(fr ? 'Superficie du terrain' : 'Plot area', { exact: true });
         await expect(label).toBeVisible();
         await expect(label.locator('..').getByText(area, { exact: true })).toBeVisible();
+        await page.goBack();
+        await expect(plot).toBeVisible();
+        await page.getByTestId('filters-open').click();
+        await expect(minimum).toHaveValue(fr ? '725,5' : '725.5');
+        await minimum.fill('1000');
+        await page.getByTestId('filters-apply').click();
+        await expect(page.getByTestId('results-count')).toHaveText(/^0 /);
+        assert.equal(lastSearch().get('min_size_sqm'), '1000');
+        await expect(cardLinks(page)).toHaveCount(0);
       }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
     }
+    for (const width of [390, 960]) {
+      await check(`plot type preserves budget validation (${locale})`, width, 'land', async page => {
+        const fr = locale === 'fr';
+        const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
+        await page.goto(base);
+        await expect(cardLinks(page)).toHaveCount(2);
+        if (width === 390) await search.click();
+        const budget = page.getByLabel(/^Budget/);
+        await budget.fill('1.5');
+        await search.click();
+        await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
+        await expect(budget).toHaveAttribute('aria-invalid', 'true');
+        await expect(budget).toHaveAccessibleDescription(fr ? /nombre entier/ : /whole/);
+        await budget.fill('15000000');
+        await expect(budget).not.toHaveAttribute('aria-invalid', 'true');
+        await search.click();
+        await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
+      }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+    }
+    await check(`invalid plot links and price feedback (${locale})`, 390, 'land', async page => {
+      const fr = locale === 'fr';
+      const start = preview.requests.length;
+      const size = page.getByLabel(fr ? 'Superficie minimale du terrain (m²)' : 'Minimum plot size (m²)', { exact: true });
+      for (const query of ['LAND&min_size_sqm=NaN', 'HOUSE&min_size_sqm=0']) {
+        await page.goto(`${base}/listings?property_type=${query}`);
+        await expect(page.getByText(fr ? /Choisissez Terrain/ : /Select Land/)).toBeVisible();
+        await expect(page.getByRole('button', { name: /^(Remove filter|Supprimer le filtre)/ })).toHaveCount(0);
+        await page.getByTestId('filters-open').click();
+        await expect(size).toHaveAccessibleDescription(fr ? /Choisissez Terrain/ : /Select Land/);
+      }
+      const price = page.getByLabel(fr ? 'Prix minimum (XAF)' : 'Minimum price (XAF)', { exact: true });
+      await price.fill('1.5');
+      await page.getByTestId('filters-apply').click();
+      await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
+      await expect(price).toHaveAccessibleDescription(fr ? /nombre entier/ : /whole/);
+      await size.fill(fr ? '725,5' : '725.5');
+      await price.fill('1');
+      assert.equal(preview.requests.slice(start).filter(r => r.path === '/v1/public/listings').length, 0);
+      await page.getByTestId('filters-apply').click();
+      await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
+      assert.equal(lastSearch().get('min_size_sqm'), '725.5');
+    }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+    await check(`wide minimum plot size validation (${locale})`, 960, 'land', async page => {
+      const fr = locale === 'fr';
+      await page.goto(`${base}/?purpose=SALE`);
+      await expect(cardLinks(page)).toHaveCount(2);
+      await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
+      const size = page.getByLabel(fr ? 'Superficie minimale du terrain (m²)' : 'Minimum plot size (m²)', { exact: true });
+      const search = page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true });
+      const error = page.getByText(fr ? /Choisissez Terrain/ : /Select Land/);
+      await size.fill('0');
+      await search.click();
+      await expect(error).toBeVisible();
+      await size.fill(fr ? '725,5' : '725.5');
+      await expect(error).toHaveCount(0);
+      await search.click();
+      await expect(page.getByTestId('results-count')).toHaveText(/^1 /);
+      assert.deepEqual(Object.fromEntries(lastSearch()), { purpose: 'SALE', property_type: 'LAND', min_size_sqm: '725.5' });
+    }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
     await check(`search dismissal respects immediate listing focus (${locale})`, 390, 'normal', async page => {
       const fr = locale === 'fr';
       await page.goto(base);

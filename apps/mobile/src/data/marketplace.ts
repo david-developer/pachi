@@ -13,6 +13,7 @@ export type QueryError =
   | "invalid_option"
   | "too_long"
   | "whole_number"
+  | "invalid_size"
   | "price_range"
   | "invalid_date"
   | "invalid_cursor";
@@ -56,6 +57,7 @@ const keys = [
   "min_bedrooms",
   "min_bathrooms",
   "furnishing",
+  "min_size_sqm",
   "available_from",
   "sort",
   "limit",
@@ -78,7 +80,47 @@ export function parseQueryParams(
       else if (values.length > 1) input[key] = "\u0000";
     } else if (values !== undefined) input[key] = values;
   }
+  if (input.min_size_sqm === "") input.min_size_sqm = "\u0000";
   return input as Query;
+}
+
+export function changeFilter(
+  input: Query,
+  key: keyof Query,
+  value: string,
+): Query {
+  const next = { ...input, [key]: value };
+  if (key === "property_type") {
+    if (value === "LAND") {
+      delete next.min_bedrooms;
+      delete next.min_bathrooms;
+      delete next.furnishing;
+    } else delete next.min_size_sqm;
+  }
+  return next;
+}
+
+// Dismiss feedback only for the edited field and criteria removed by that edit.
+export function remainingErrors(
+  errors: QueryErrors,
+  next: Query,
+  key: keyof Query,
+): QueryErrors {
+  const kept = { ...errors };
+  delete kept[key];
+  if (key === "property_type") {
+    for (const field of [
+      "min_size_sqm",
+      "min_bedrooms",
+      "min_bathrooms",
+      "furnishing",
+    ] as const) {
+      if (!next[field]) delete kept[field];
+    }
+    if (kept.min_size_sqm && !validateQuery(next).errors.min_size_sqm)
+      delete kept.min_size_sqm;
+  }
+  return kept;
 }
 
 export function validateQuery(input: Query): {
@@ -92,6 +134,17 @@ export function validateQuery(input: Query): {
     if (raw === undefined || raw === "") continue;
     if (typeof raw !== "string") {
       errors[key] = "invalid_option";
+      continue;
+    }
+    if (key === "min_size_sqm") {
+      if (
+        input.property_type !== "LAND" ||
+        !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(raw) ||
+        Number(raw) === 0
+      ) {
+        query.min_size_sqm = raw;
+        errors[key] = "invalid_size";
+      } else query.min_size_sqm = String(Number(raw));
       continue;
     }
     const value = key === "cursor" ? raw : raw.trim();

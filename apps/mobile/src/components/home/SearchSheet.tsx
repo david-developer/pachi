@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  changeFilter,
+  remainingErrors,
   validateQuery,
   type Query,
   type QueryErrors,
@@ -38,8 +40,9 @@ export function SearchSheet({
   const [draft, setDraft] = useState(initial);
   const [errors, setErrors] = useState<QueryErrors>({});
   function change(key: keyof Query, value: string) {
-    setDraft((current) => ({ ...current, [key]: value }));
-    setErrors((current) => ({ ...current, [key]: undefined }));
+    const next = changeFilter(draft, key, value);
+    setDraft(next);
+    setErrors((current) => remainingErrors(current, next, key));
   }
   function submit() {
     const result = validateQuery(draft);
@@ -146,6 +149,16 @@ export function SearchSheet({
               onChangeText={(v) => change("max_price", v)}
               error={errors.max_price ? t(errors.max_price) : undefined}
             />
+            {draft.property_type === "LAND" && (
+              <Field
+                appearance={styles}
+                decimal
+                label={t("minSize")}
+                value={draft.min_size_sqm ?? ""}
+                onChangeText={(value) => change("min_size_sqm", value)}
+                error={errors.min_size_sqm ? t(errors.min_size_sqm) : undefined}
+              />
+            )}
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"

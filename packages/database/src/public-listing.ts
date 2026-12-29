@@ -20,7 +20,7 @@ type MediaRow = { listing_id?: string; id: string; is_cover: boolean; derivative
 type ProviderContextRow = { display_name: string; last_confirmed_at: Date | null };
 export type PublicListingFilters = {
   purpose?: 'RENT' | 'SALE' | 'SHORT_LET'; region?: 'Southwest' | 'Littoral'; city?: string; neighborhood?: string;
-  propertyType?: string; minPrice?: number; maxPrice?: number; minBedrooms?: number; minBathrooms?: number;
+  propertyType?: string; minPrice?: number; maxPrice?: number; minBedrooms?: number; minBathrooms?: number; minSizeSqm?: string;
   furnishing?: 'FURNISHED' | 'UNFURNISHED' | 'PARTLY_FURNISHED'; availableFrom?: string;
   sort?: 'newest' | 'price_asc' | 'price_desc'; limit?: number; cursor?: string;
 };
@@ -175,7 +175,9 @@ export class PublicListingStore {
       : filters.sort === 'price_asc'
         ? this.client`AND (ov.amount_minor > ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id > ${cursor.id}))`
         : this.client`AND (ov.amount_minor < ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id < ${cursor.id}))`;
-    const rows = await this.client<Candidate[]>`SELECT l.id,l.approved_at,ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? this.client`AND l.purpose=${filters.purpose}` : this.client``} ${filters.region ? this.client`AND p.region=${filters.region}` : this.client``} ${filters.city ? this.client`AND lower(p.city)=lower(${filters.city})` : this.client``} ${filters.neighborhood ? this.client`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : this.client``} ${filters.propertyType ? this.client`AND p.property_type=${filters.propertyType}` : this.client``} ${filters.minPrice !== undefined ? this.client`AND ov.amount_minor>=${filters.minPrice}` : this.client``} ${filters.maxPrice !== undefined ? this.client`AND ov.amount_minor<=${filters.maxPrice}` : this.client``} ${filters.minBedrooms !== undefined ? this.client`AND p.bedrooms>=${filters.minBedrooms}` : this.client``} ${filters.minBathrooms !== undefined ? this.client`AND p.bathrooms>=${filters.minBathrooms}` : this.client``} ${filters.furnishing ? this.client`AND p.furnishing=${filters.furnishing}` : this.client``} ${filters.availableFrom ? this.client`AND ov.available_from>=${filters.availableFrom}` : this.client``} ${cursorClause} ORDER BY ${this.client.unsafe(order)} LIMIT 100`;
+    const plotSize = filters.minSizeSqm === undefined ? this.client``
+      : this.client`AND p.size_sqm >= ${filters.minSizeSqm}::numeric AND p.size_sqm < 'Infinity'::numeric`;
+    const rows = await this.client<Candidate[]>`SELECT l.id,l.approved_at,ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? this.client`AND l.purpose=${filters.purpose}` : this.client``} ${filters.region ? this.client`AND p.region=${filters.region}` : this.client``} ${filters.city ? this.client`AND lower(p.city)=lower(${filters.city})` : this.client``} ${filters.neighborhood ? this.client`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : this.client``} ${filters.propertyType ? this.client`AND p.property_type=${filters.propertyType}` : this.client``} ${plotSize} ${filters.minPrice !== undefined ? this.client`AND ov.amount_minor>=${filters.minPrice}` : this.client``} ${filters.maxPrice !== undefined ? this.client`AND ov.amount_minor<=${filters.maxPrice}` : this.client``} ${filters.minBedrooms !== undefined ? this.client`AND p.bedrooms>=${filters.minBedrooms}` : this.client``} ${filters.minBathrooms !== undefined ? this.client`AND p.bathrooms>=${filters.minBathrooms}` : this.client``} ${filters.furnishing ? this.client`AND p.furnishing=${filters.furnishing}` : this.client``} ${filters.availableFrom ? this.client`AND ov.available_from>=${filters.availableFrom}` : this.client``} ${cursorClause} ORDER BY ${this.client.unsafe(order)} LIMIT 100`;
     return rows;
   }
 }
@@ -190,6 +192,15 @@ function normalize(input: PublicListingFilters): NormalizedFilters {
   if (input.city !== undefined && (!input.city.trim() || input.city.trim().length > 120) || input.neighborhood !== undefined && (!input.neighborhood.trim() || input.neighborhood.trim().length > 160)) throw new IdentityError('PUBLIC_FILTER_INVALID', 'Listing location filters are invalid');
   if (input.availableFrom !== undefined && !validIsoDate(input.availableFrom)) throw new IdentityError('PUBLIC_FILTER_INVALID', 'Availability filter is invalid');
   const result = { ...input, limit, sort: input.sort ?? 'newest' } as NormalizedFilters;
+  if (input.minSizeSqm !== undefined) {
+    const size = input.minSizeSqm;
+    if (input.propertyType !== 'LAND' || typeof size !== 'string' ||
+        !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(size) || Number(size) === 0) {
+      throw new IdentityError('PUBLIC_FILTER_INVALID', 'Minimum plot size is invalid');
+    }
+    // Keep decimal text exact and bind equivalent spellings to the same cursor.
+    result.minSizeSqm = size.includes('.') ? size.replace(/0+$/, '').replace(/\.$/, '') : size;
+  }
   if (input.city !== undefined) result.city = input.city.trim();
   if (input.neighborhood !== undefined) result.neighborhood = input.neighborhood.trim();
   return result;

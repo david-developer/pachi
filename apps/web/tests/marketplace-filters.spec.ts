@@ -192,3 +192,106 @@ test('pagination failure retains items and retries the same cursor without dupli
   await expect(page.getByRole('button', { name: 'Load more listings', exact: true })).toHaveCount(0);
   expect(Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ city: 'Douala', cursor: 'test-page-two' });
 });
+
+test('minimum plot size follows applied land filters through type changes, Back and reset', async ({ page }) => {
+  await marketplaceFixture(page);
+  const requests: URL[] = [];
+  await page.route('**/api/public/listings**', route => {
+    requests.push(new URL(route.request().url()));
+    return route.fulfill({ json: { items: [], filters: {}, next_cursor: null, has_more: false } });
+  });
+  await page.goto('/listings?min_bedrooms=1&furnishing=FURNISHED');
+  const panel = page.locator('details.searchFilters');
+  if (!(await panel.evaluate((element: HTMLDetailsElement) => element.open))) await panel.locator('summary').click();
+  const type = page.locator('[name="property_type"]');
+  const size = page.locator('[name="min_size_sqm"]');
+  const apply = page.getByRole('button', { name: 'Apply filters' });
+  await type.selectOption('LAND');
+  await expect(page.locator('[name="min_bedrooms"],[name="min_bathrooms"],[name="furnishing"]')).toHaveCount(0);
+  await size.fill('0');
+  await apply.click();
+  await expect(size).toHaveAttribute('aria-invalid', 'true');
+  await size.fill('725.50');
+  await page.locator('[name="purpose"]').selectOption('SALE');
+  await apply.click();
+  await expect.poll(() => Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ property_type: 'LAND', purpose: 'SALE', min_size_sqm: '725.5' });
+  await type.selectOption('HOUSE');
+  await expect(size).toHaveCount(0);
+  await apply.click();
+  await expect.poll(() => Object.fromEntries(requests.at(-1)!.searchParams)).toEqual({ property_type: 'HOUSE', purpose: 'SALE' });
+  await page.goBack();
+  await expect(size).toHaveValue('725.5');
+  await page.getByRole('button', { name: 'Reset filters', exact: true }).click();
+  await expect.poll(() => requests.at(-1)!.search).toBe('');
+});
+
+test('active Home filters stay editable across resize in both directions', async ({ page }) => {
+  await marketplaceFixture(page);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.goto('/');
+  const type = page.locator('[name=property_type]');
+  const size = page.locator('[name=min_size_sqm]');
+  const budget = page.locator('[name=max_price]');
+  await expect(page.locator('a.listingCard').first()).toBeVisible();
+  await budget.fill('1500');
+  await page.setViewportSize({ width: 900, height: 850 });
+  await expect(budget).toBeVisible();
+  await budget.fill('');
+  await expect(budget).toBeFocused();
+  await budget.fill('15000000');
+  await page.setViewportSize({ width: 390, height: 850 });
+  await type.selectOption('LAND');
+  await size.fill('0');
+  await page.setViewportSize({ width: 900, height: 850 });
+  await page.locator('.homeSearchSubmit').click();
+  await expect(size).toBeVisible();
+  await expect(size).toHaveAccessibleDescription(/Select Land/);
+  await size.fill('725.50');
+  for (const width of [390, 600, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const field of [type, size, budget]) await expect(field).toBeVisible();
+    await expect(size).toHaveValue('725.50');
+    await expect(budget).toHaveValue('15000000');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.locator('.homeSearchSubmit').click();
+  await expect(page).toHaveURL(/min_size_sqm=725\.5/);
+  await expect(size).toHaveValue('725.5');
+});
+
+test('malformed plot links stay editable without applied chips or requests', async ({ page }) => {
+  await marketplaceFixture(page);
+  const searches: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/public/listings') searches.push(request.url());
+  });
+  await page.setViewportSize({ width: 390, height: 850 });
+  const size = page.locator('[name=min_size_sqm]');
+  for (const query of ['LAND&min_size_sqm=NaN', 'HOUSE&min_size_sqm=0', 'LAND&min_size_sqm=1&min_size_sqm=2']) {
+    await page.goto('/listings?property_type=' + query);
+    await expect(size).toHaveAttribute('aria-invalid', 'true');
+    await expect(size).toBeVisible();
+    await size.fill('725.5');
+    await expect(page.locator('.searchChip')).toHaveCount(0);
+    await expect(size).toBeVisible();
+    expect(searches).toHaveLength(0);
+  }
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.locator('.searchChip').filter({ hasText: '725.5' })).toBeVisible();
+  await expect.poll(() => searches.length).toBe(1);
+  expect(new URL(searches[0]!).searchParams.get('min_size_sqm')).toBe('725.5');
+});
+
+test('changing property type keeps unrelated price errors accessible', async ({ page }) => {
+  await marketplaceFixture(page);
+  await page.goto('/listings?property_type=LAND&min_size_sqm=725.5');
+  await expect(page.locator('[name=min_size_sqm]')).toHaveValue('725.5');
+  const price = page.locator('[name=min_price]');
+  await price.fill('1.5');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(price).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('[name=property_type]').selectOption('HOUSE');
+  await expect(price).toHaveAttribute('aria-invalid', 'true');
+  await expect(price).toHaveAccessibleDescription(/whole/i);
+  await expect(page.locator('[name=min_size_sqm]')).toHaveCount(0);
+});

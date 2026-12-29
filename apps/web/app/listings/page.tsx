@@ -76,8 +76,9 @@ function ListingSearch() {
   useEffect(() => {
     const next = validateListingSearch(readListingSearch(new URLSearchParams(query)));
     setDraft(next.filters);
-    setApplied(next.filters);
-    appliedRef.current = next.filters;
+    const committed = Object.keys(next.errors).length ? emptyListingSearch : next.filters;
+    setApplied(committed);
+    appliedRef.current = committed;
     setFieldErrors(next.errors);
     if (Object.keys(next.errors).length) {
       controller.current?.abort();
@@ -91,15 +92,34 @@ function ListingSearch() {
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 900px)');
-    setFiltersOpen(desktop.matches);
-    const update = () => setFiltersOpen(desktop.matches);
+    const update = () => setFiltersOpen(desktop.matches || Boolean(fieldErrors.min_size_sqm));
+    if (desktop.matches || fieldErrors.min_size_sqm) setFiltersOpen(true);
     desktop.addEventListener('change', update);
     return () => desktop.removeEventListener('change', update);
-  }, []);
+  }, [fieldErrors.min_size_sqm]);
 
   function change(key: keyof ListingSearchFilters, value: string) {
-    setDraft((previous) => ({ ...previous, [key]: value }));
-    setFieldErrors((previous) => ({ ...previous, [key]: undefined }));
+    setDraft((previous) => {
+      const next = { ...previous, [key]: value };
+      if (key === 'property_type') {
+        if (value === 'LAND') return { ...next, min_bedrooms: '', min_bathrooms: '', furnishing: '' };
+        next.min_size_sqm = '';
+      }
+      return next;
+    });
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      if (key === 'property_type') {
+        if (value === 'LAND') {
+          delete next.min_bedrooms;
+          delete next.min_bathrooms;
+          delete next.furnishing;
+          if (next.min_size_sqm && !validateListingSearch({ ...draft, property_type: value }).errors.min_size_sqm) delete next.min_size_sqm;
+        } else delete next.min_size_sqm;
+      }
+      return next;
+    });
   }
 
   function apply(next: ListingSearchFilters) {
@@ -132,11 +152,13 @@ function ListingSearch() {
   const invalid = Object.values(fieldErrors).some(Boolean);
   const descriptors = (key: keyof ListingSearchFilters) => ({ name: key, form: 'listing-search', 'aria-invalid': Boolean(fieldErrors[key]), 'aria-describedby': fieldErrors[key] ? `search-error-${key}` : undefined });
   const fieldError = (key: keyof ListingSearchFilters) => fieldErrors[key] && <span className="searchFieldError" id={`search-error-${key}`}>{fieldErrors[key]}</span>;
+  const land = draft.property_type === 'LAND';
   const appliedChips = [
     applied.purpose && purposeLabel(applied.purpose), applied.region, applied.city, applied.neighborhood,
     applied.property_type && applied.property_type.toLowerCase(),
     applied.min_price && `From ${Number(applied.min_price).toLocaleString('en-CM')} XAF`,
     applied.max_price && `Up to ${Number(applied.max_price).toLocaleString('en-CM')} XAF`,
+    applied.min_size_sqm && `Minimum plot size: ${applied.min_size_sqm} m²`,
     applied.min_bedrooms && `${applied.min_bedrooms}+ bedrooms`,
     applied.min_bathrooms && `${applied.min_bathrooms}+ bathrooms`,
     applied.furnishing && applied.furnishing.toLowerCase().replaceAll('_', ' '),
@@ -157,14 +179,18 @@ function ListingSearch() {
         </div>
         <fieldset className="searchPriceRange"><legend>Price range (XAF)</legend><label className="searchField">Min price<input {...descriptors('min_price')} type="text" inputMode="numeric" value={draft.min_price} onChange={(event) => change('min_price', event.target.value)} placeholder="No minimum" />{fieldError('min_price')}</label><label className="searchField">Max price<input {...descriptors('max_price')} type="text" inputMode="numeric" value={draft.max_price} onChange={(event) => change('max_price', event.target.value)} placeholder="No maximum" />{fieldError('max_price')}</label></fieldset>
         <div className="searchFilterSection">
-        <label className="searchField">Bedrooms<input {...descriptors('min_bedrooms')} type="text" inputMode="numeric" value={draft.min_bedrooms} onChange={(event) => change('min_bedrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bedrooms</span>{fieldError('min_bedrooms')}</label>
-        <label className="searchField">Bathrooms<input {...descriptors('min_bathrooms')} type="text" inputMode="numeric" value={draft.min_bathrooms} onChange={(event) => change('min_bathrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bathrooms</span>{fieldError('min_bathrooms')}</label>
-        <label className="searchField">Furnishing<select {...descriptors('furnishing')} value={draft.furnishing} onChange={(event) => change('furnishing', event.target.value)}><option value="">Any furnishing</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select>{fieldError('furnishing')}</label>
+        {(land || draft.min_size_sqm) && <label className="searchField">Minimum plot size (m²)
+          <input {...descriptors('min_size_sqm')} inputMode="decimal" value={draft.min_size_sqm === '\u0000' ? '' : draft.min_size_sqm} onChange={(event) => change('min_size_sqm', event.target.value)} />
+          {fieldError('min_size_sqm')}
+        </label>}
+        {(!land || draft.min_bedrooms) && <label className="searchField">Bedrooms<input {...descriptors('min_bedrooms')} type="text" inputMode="numeric" value={draft.min_bedrooms} onChange={(event) => change('min_bedrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bedrooms</span>{fieldError('min_bedrooms')}</label>}
+        {(!land || draft.min_bathrooms) && <label className="searchField">Bathrooms<input {...descriptors('min_bathrooms')} type="text" inputMode="numeric" value={draft.min_bathrooms} onChange={(event) => change('min_bathrooms', event.target.value)} placeholder="Any number" /><span className="searchNumericHelp">Minimum number of bathrooms</span>{fieldError('min_bathrooms')}</label>}
+        {(!land || draft.furnishing) && <label className="searchField">Furnishing<select {...descriptors('furnishing')} value={draft.furnishing} onChange={(event) => change('furnishing', event.target.value)}><option value="">Any furnishing</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select>{fieldError('furnishing')}</label>}
         </div>
         <div className="searchActions"><button className="primary" type="submit" form="listing-search">Update results</button><button className="secondary searchReset" type="button" onClick={() => apply({ ...emptyListingSearch })}>Reset filters</button></div>
       </div></details></aside>
       <section className="searchResults" aria-label="Search results" aria-busy={Boolean(loading)}>
-        <div className="searchResultsHeader"><div><h2>Available properties</h2><p className="resultCount" role="status">{loading === 'search' ? 'Searching available listings…' : result ? `${result.items.length} listing${result.items.length === 1 ? '' : 's'} loaded${result.has_more ? ' · More available' : ''}` : 'Results are unavailable'}</p></div><label className="searchField searchSort">Sort<select {...descriptors('sort')} value={draft.sort} onChange={(event) => change('sort', event.target.value)}><option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select>{fieldError('sort')}</label></div>
+        <div className="searchResultsHeader"><div><h2>Available properties</h2><p className="resultCount" role="status">{loading === 'search' ? 'Searching available listings…' : result ? `${result.items.length} listing${result.items.length === 1 ? '' : 's'} loaded${result.has_more ? ' · More available' : ''}` : error ? 'Results are unavailable' : 'Apply valid filters to search.'}</p></div><label className="searchField searchSort">Sort<select {...descriptors('sort')} value={draft.sort} onChange={(event) => change('sort', event.target.value)}><option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select>{fieldError('sort')}</label></div>
         {!invalid && appliedChips.length > 0 && <div className="searchAppliedFilters" aria-label="Applied filters">{appliedChips.map((chip, index) => <span className="searchChip" key={`${chip}-${index}`}>{chip}</span>)}</div>}
         {changed && !invalid && <p className="searchDraftHint" role="status">Filters changed. Apply filters to update results.</p>}
         {invalid && <div className="searchFeedback" role="alert"><h3>Check your search filters.</h3><p>Correct the highlighted fields, then apply your filters.</p><button className="secondary" type="button" onClick={() => apply({ ...emptyListingSearch })}>Clear all filters</button></div>}

@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  changeFilter,
+  remainingErrors,
   validateQuery,
   type Query,
   type QueryErrors,
@@ -41,8 +43,9 @@ export function FiltersSheet({
     }
   }, [visible, query]);
   const change = (key: keyof Query, value: string) => {
-    setDraft((previous) => ({ ...previous, [key]: value }));
-    setErrors((previous) => ({ ...previous, [key]: undefined }));
+    const next = changeFilter(draft, key, value);
+    setDraft(next);
+    setErrors((current) => remainingErrors(current, next, key));
   };
   const apply = () => {
     const input = { ...draft };
@@ -51,6 +54,7 @@ export function FiltersSheet({
     setErrors(result.errors);
     if (!Object.keys(result.errors).length) onApply(result.query);
   };
+  const land = draft.property_type === "LAND";
   const cell = width >= 650 ? styles.half : styles.full;
   const field = (
     key: keyof Query,
@@ -150,24 +154,45 @@ export function FiltersSheet({
               </View>
               {field("min_price", "minPrice", true)}
               {field("max_price", "maxPrice", true)}
-              {field("min_bedrooms", "minBedrooms", true)}
-              {field("min_bathrooms", "minBathrooms", true)}
-              <View style={cell}>
-                <Choice
-                  label={t("furnishing")}
-                  value={draft.furnishing ?? ""}
-                  options={[
-                    { value: "", label: t("anyFurnishing") },
-                    ...["FURNISHED", "PARTLY_FURNISHED", "UNFURNISHED"].map(
-                      (value) => ({
-                        value,
-                        label: furnishingLabel(value, locale),
-                      }),
-                    ),
-                  ]}
-                  onChange={(v) => change("furnishing", v)}
-                />
-              </View>
+              {(land || !!draft.min_size_sqm) && (
+                <View style={cell}>
+                  <Field
+                    decimal
+                    label={t("minSize")}
+                    value={
+                      draft.min_size_sqm === "\u0000"
+                        ? ""
+                        : (draft.min_size_sqm ?? "")
+                    }
+                    onChangeText={(value) => change("min_size_sqm", value)}
+                    error={
+                      errors.min_size_sqm ? t(errors.min_size_sqm) : undefined
+                    }
+                  />
+                </View>
+              )}
+              {(!land || !!draft.min_bedrooms) &&
+                field("min_bedrooms", "minBedrooms", true)}
+              {(!land || !!draft.min_bathrooms) &&
+                field("min_bathrooms", "minBathrooms", true)}
+              {(!land || !!draft.furnishing) && (
+                <View style={cell}>
+                  <Choice
+                    label={t("furnishing")}
+                    value={draft.furnishing ?? ""}
+                    options={[
+                      { value: "", label: t("anyFurnishing") },
+                      ...["FURNISHED", "PARTLY_FURNISHED", "UNFURNISHED"].map(
+                        (value) => ({
+                          value,
+                          label: furnishingLabel(value, locale),
+                        }),
+                      ),
+                    ]}
+                    onChange={(v) => change("furnishing", v)}
+                  />
+                </View>
+              )}
               {field("available_from", "availableFrom", false, t("dateHint"))}
             </View>
           </ScrollView>

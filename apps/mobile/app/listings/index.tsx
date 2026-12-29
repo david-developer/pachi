@@ -68,12 +68,14 @@ export default function Results() {
     const search = serializeQuery(withoutCursor(next)).toString();
     router.replace(`/listings${search ? `?${search}` : ""}`);
   };
-  const chips = Object.entries(query).filter(
+  const chips = Object.entries(valid ? query : {}).filter(
     ([key, value]) => value && !["sort", "limit", "cursor"].includes(key),
   );
   const chipLabel = (key: string, value: string) => {
     if (key === "purpose") return purposeLabel(value, locale);
     if (key === "property_type") return propertyLabel(value, locale);
+    if (key === "min_size_sqm")
+      return `${t("minSize")}: ${locale === "fr" ? value.replace(".", ",") : value}`;
     if (key === "furnishing") return furnishingLabel(value, locale);
     const labels: Record<string, string> = {
       min_price: "minPrice",
@@ -137,6 +139,7 @@ export default function Results() {
                   onPress={() => {
                     const next = { ...query };
                     delete next[key as keyof Query];
+                    if (key === "property_type") delete next.min_size_sqm;
                     apply(next);
                   }}
                   style={styles.chip}

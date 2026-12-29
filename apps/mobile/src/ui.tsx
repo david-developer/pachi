@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useLocale } from "./locale";
 import { useReducedMotion } from "./useReducedMotion";
 export { Brand } from "./brand";
@@ -176,6 +176,7 @@ export function Field({
   placeholder,
   error,
   numeric = false,
+  decimal = false,
   testID,
   maxLength = 120,
 }: {
@@ -187,20 +188,30 @@ export function Field({
   placeholder?: string | undefined;
   error?: string | undefined;
   numeric?: boolean;
+  decimal?: boolean;
   testID?: string;
   maxLength?: number;
 }) {
+  const { locale } = useLocale();
+  const errorId = useId();
+  const comma = decimal && locale === "fr";
   const input = (
     <TextInput
       testID={testID}
       accessibilityLabel={label}
       accessibilityHint={error}
-      value={value}
-      onChangeText={onChangeText}
+      aria-invalid={!!error}
+      aria-describedby={error ? errorId : undefined}
+      value={comma ? value.replace(".", ",") : value}
+      onChangeText={
+        comma ? (text) => onChangeText(text.replace(",", ".")) : onChangeText
+      }
       placeholder={placeholder}
       placeholderTextColor={colors.muted}
-      inputMode={numeric ? "numeric" : "text"}
-      keyboardType={numeric ? "number-pad" : "default"}
+      inputMode={decimal ? "decimal" : numeric ? "numeric" : "text"}
+      keyboardType={
+        decimal ? "decimal-pad" : numeric ? "number-pad" : "default"
+      }
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={numeric ? 16 : maxLength}
@@ -226,7 +237,7 @@ export function Field({
         input
       )}
       {error && (
-        <Text accessibilityRole="alert" style={s.error}>
+        <Text nativeID={errorId} accessibilityRole="alert" style={s.error}>
           {error}
         </Text>
       )}

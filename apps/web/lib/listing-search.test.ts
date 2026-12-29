@@ -47,3 +47,15 @@ void test('unsupported locations and filter options are rejected without fabrica
   assert.ok(validateListingSearch({ ...emptyListingSearch, neighborhood: 'a'.repeat(161) }).errors.neighborhood);
   assert.equal(validateListingSearch({ ...emptyListingSearch, city: '  ' }).filters.city, '');
 });
+
+void test('plot size is LAND-only and malformed links cannot silently broaden a search', () => {
+  const parse = (query: string) => validateListingSearch(readListingSearch(new URLSearchParams(query)));
+  const land = 'property_type=LAND&min_size_sqm=';
+  for (const value of ['', '0', '-1', 'NaN', '1e2', '1000000000000', '725.501', '1&min_size_sqm=2', '1&property_type=HOUSE']) {
+    assert.ok(parse(land + value).errors.min_size_sqm);
+  }
+  assert.ok(parse('min_size_sqm=1').errors.min_size_sqm);
+  const valid = parse(land + '725.50');
+  assert.deepEqual(valid.errors, {});
+  assert.equal(listingSearchParams(valid.filters).toString(), land + '725.5');
+});

@@ -260,6 +260,14 @@ paths:
         - { name: max_price, in: query, schema: { type: integer, minimum: 0 } }
         - { name: min_bedrooms, in: query, schema: { type: integer, minimum: 0 } }
         - { name: min_bathrooms, in: query, schema: { type: integer, minimum: 0 } }
+        - name: min_size_sqm
+          in: query
+          description: Inclusive minimum plot size in m². Requires property_type=LAND. Supply once, from 0.01 to 999999999999.99, without grouping or leading zeros. Excludes unknown areas.
+          schema:
+            type: string
+            maxLength: 15
+            pattern: '^(?:[1-9][0-9]{0,11}(?:\.[0-9]{1,2})?|0\.(?:[1-9][0-9]?|0[1-9]))$'
+          example: '725.5'
         - { name: furnishing, in: query, schema: { type: string, enum: [FURNISHED, UNFURNISHED, PARTLY_FURNISHED] } }
         - { name: available_from, in: query, schema: { type: string, format: date } }
         - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc], default: newest } }

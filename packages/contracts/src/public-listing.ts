@@ -21,4 +21,4 @@ export type PublicListing = {
   last_confirmed_at?: string | null;
 };
 export type PublicListingSearchResponse = { items: PublicListing[]; filters: Record<string, unknown>; next_cursor: string | null; has_more: boolean };
-export type PublicListingQuery = { purpose?: PublicListingPurpose; region?: 'Southwest' | 'Littoral'; city?: string; neighborhood?: string; property_type?: PublicPropertyType; min_price?: string; max_price?: string; min_bedrooms?: string; min_bathrooms?: string; furnishing?: 'FURNISHED' | 'UNFURNISHED' | 'PARTLY_FURNISHED'; available_from?: string; sort?: PublicListingSort; limit?: string; cursor?: string };
+export type PublicListingQuery = { purpose?: PublicListingPurpose; region?: 'Southwest' | 'Littoral'; city?: string; neighborhood?: string; property_type?: PublicPropertyType; min_price?: string; max_price?: string; min_bedrooms?: string; min_bathrooms?: string; min_size_sqm?: string; furnishing?: 'FURNISHED' | 'UNFURNISHED' | 'PARTLY_FURNISHED'; available_from?: string; sort?: PublicListingSort; limit?: string; cursor?: string };

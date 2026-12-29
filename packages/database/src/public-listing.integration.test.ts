@@ -18,6 +18,48 @@ if (process.env.DATABASE_TEST_URL) {
   assert.equal(url.pathname, '/pachi_test');
 }
 
+void integration('minimum plot size is inclusive, visibility guarded and bound to each page', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const store = new PublicListingStore(client, true);
+    const flat = await createPublishedFixture(client);
+    const plot = await createPublishedFixture(client, false, 725.5);
+    const larger = await createPublishedFixture(client, false, 900);
+    const unknown = await createPublishedFixture(client, false, null);
+    // New properties advance the authority source clock for the preceding fixtures.
+    const authority = new AuthorityRiskStore(client);
+    for (const fixture of [flat, plot, larger]) await authority.evaluate(fixture.relationshipId);
+    const land = { propertyType: 'LAND' };
+    const ids = async (minSizeSqm: string) => (await store.search({ ...land, minSizeSqm })).items.map(item => item.id).sort();
+    assert.equal((await store.search({})).items.length, 4);
+    assert.ok((await store.search(land)).items.some(item => item.id === unknown.listingId));
+    for (const size of ['0.01', '725.49', '725.5', '725.50']) {
+      assert.deepEqual(await ids(size), [plot.listingId, larger.listingId].sort());
+    }
+    assert.deepEqual(await ids('725.51'), [larger.listingId]);
+    assert.deepEqual(await ids('1000'), []);
+    assert.deepEqual(await ids('999999999999.99'), []);
+    await assert.rejects(store.search({ minSizeSqm: '1' }), { code: 'PUBLIC_FILTER_INVALID' });
+    const query = { ...land, minSizeSqm: '725.50', limit: 1, sort: 'price_asc' } as const;
+    const first = await store.search(query);
+    const cursor = first.next_cursor;
+    assert.ok(cursor);
+    const last = await store.search({ ...query, minSizeSqm: '725.5', cursor });
+    assert.deepEqual([...first.items, ...last.items].map(item => item.id).sort(), [plot.listingId, larger.listingId].sort());
+    assert.equal(last.next_cursor, null);
+    await assert.rejects(store.search({ ...query, cursor, minSizeSqm: '725.51' }), { code: 'PUBLIC_CURSOR_INVALID' });
+    await assert.rejects(store.search({ ...land, limit: 1, sort: 'price_asc', cursor }), { code: 'PUBLIC_CURSOR_INVALID' });
+    const payload = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as { signature: string };
+    payload.signature = payload.signature.replace('725.5', '1');
+    await assert.rejects(store.search({ ...query, cursor: Buffer.from(JSON.stringify(payload)).toString('base64url') }), { code: 'PUBLIC_CURSOR_INVALID' });
+    await client`UPDATE listings SET last_confirmed_at=statement_timestamp()-interval '2 seconds', expires_at=statement_timestamp()-interval '1 second' WHERE id=${larger.listingId}`;
+    assert.deepEqual(await ids('725.5'), [plot.listingId]);
+  } finally {
+    await client.end();
+  }
+});
+
 void integration('public search and detail share the current visibility policy and safe projection', async () => {
   const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
   try {
@@ -357,7 +399,7 @@ void integration('public visibility loss removes listings from search, detail an
 
 type Fixture = { listingId: string; mediaId: string; accountId: string; relationshipId: string; storageReference: string };
 
-async function createPublishedFixture(client: ReturnType<typeof createDatabase>['client'], skipAuthority = false): Promise<Fixture> {
+async function createPublishedFixture(client: ReturnType<typeof createDatabase>['client'], skipAuthority = false, plotSize?: number | null): Promise<Fixture> {
   const users = await client<{id:string}[]>`INSERT INTO users(account_state) VALUES ('ACTIVE') RETURNING id`;
   const ownerId = users[0]!.id;
   const phone = `+237690${randomUUID().replace(/\D/g,'').slice(0,7).padEnd(7,'0')}`;
@@ -365,7 +407,12 @@ async function createPublishedFixture(client: ReturnType<typeof createDatabase>[
   const profile = await client<{id:string}[]>`INSERT INTO provider_profiles(user_id,provider_types,display_name,state,verification_status) VALUES (${ownerId},ARRAY['OWNER'],'Public synthetic owner','ACTIVE','VERIFIED') RETURNING id`;
   const account = await client<{id:string}[]>`INSERT INTO provider_accounts(provider_profile_id,state) VALUES (${profile[0]!.id},'ACTIVE') RETURNING id`;
   const propertyStore = new PropertyDraftStore(client);
-  const property = await propertyStore.createProperty(ownerId,{propertyType:'APARTMENT',region:'Littoral',city:'Douala',neighborhood:'Akwa',bedrooms:2,relationshipType:'OWNER'});
+  const property = await propertyStore.createProperty(ownerId,{
+    region:'Littoral',city:'Douala',neighborhood:'Akwa',relationshipType:'OWNER',
+    ...(plotSize === undefined ? {propertyType:'APARTMENT',bedrooms:2} :
+      // A legacy plot can have a specification other than area.
+      {propertyType:'LAND', ...(plotSize === null ? {bedrooms:0} : {sizeSqm:plotSize})}),
+  });
   const draft = await propertyStore.createDraft(ownerId,{propertyId:property.id,purpose:'RENT',title:'Public synthetic flat',description:'A public synthetic listing for isolated discovery',amountMinor:200000,availableFrom:'2026-10-01'});
   const verificationCase = await client<{id:string}[]>`INSERT INTO verification_cases(provider_profile_id,applicant_user_id,verification_type,state,policy_version,idempotency_key,submitted_at,valid_until) VALUES (${profile[0]!.id},${ownerId},'PROVIDER_IDENTITY','VERIFIED','provider-identity-synthetic-v1',${randomUUID()},statement_timestamp(),statement_timestamp()+interval '1 year') RETURNING id`;
   await client`INSERT INTO verification_claims(provider_profile_id,claim_type,status,source_case_id,valid_from,valid_until) VALUES (${profile[0]!.id},'PROVIDER_IDENTITY','VERIFIED',${verificationCase[0]!.id},statement_timestamp(),statement_timestamp()+interval '1 year')`;

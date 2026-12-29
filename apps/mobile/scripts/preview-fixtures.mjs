@@ -59,7 +59,7 @@ export function searchFixture(parameters, items = testListings) {
     const value = parameters.get(key)?.trim().toLocaleLowerCase();
     if (value) matches = matches.filter(item => item.location[key]?.toLocaleLowerCase() === value);
   }
-  for (const [key, compare] of [['min_price', (item, value) => item.price.amount_minor >= value], ['max_price', (item, value) => item.price.amount_minor <= value], ['min_bedrooms', (item, value) => (item.property.bedrooms ?? -1) >= value], ['min_bathrooms', (item, value) => (item.property.bathrooms ?? -1) >= value]]) {
+  for (const [key, compare] of [['min_price', (item, value) => item.price.amount_minor >= value], ['max_price', (item, value) => item.price.amount_minor <= value], ['min_size_sqm', (item, value) => item.property.property_type === 'LAND' && item.property.size_sqm != null && item.property.size_sqm >= value], ['min_bedrooms', (item, value) => (item.property.bedrooms ?? -1) >= value], ['min_bathrooms', (item, value) => (item.property.bathrooms ?? -1) >= value]]) {
     if (parameters.has(key)) matches = matches.filter(item => compare(item, Number(parameters.get(key))));
   }
   if (parameters.has('available_from')) matches = matches.filter(item => item.available_from && item.available_from >= parameters.get('available_from'));

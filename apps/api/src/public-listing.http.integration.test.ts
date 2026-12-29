@@ -46,6 +46,16 @@ void integration('anonymous public search, detail and guarded media use safe vis
     const address = app.getHttpServer().address();
     const base = `http://127.0.0.1:${address.port}/v1/public/listings`;
     for (const query of ['property_type=VILLA', 'city=%20%20', `city=${'x'.repeat(121)}`, 'available_from=2026-02-30', 'limit=21', 'cursor=not-a-cursor']) assert.equal((await fetch(`${base}?${query}`)).status,400,query);
+    const land = `${base}?property_type=LAND&min_size_sqm=`;
+    for (const value of ['', '0', '0.00', '-1', 'NaN', 'Infinity', '1e4', '001', '1.', '.5', '725,5', '725.501', '1000000000000', '%201', '1&min_size_sqm=2', '1&property_type=HOUSE']) {
+      assert.equal((await fetch(land + value)).status, 400, value);
+    }
+    for (const query of ['min_size_sqm=5', 'property_type=HOUSE&min_size_sqm=5']) {
+      assert.equal((await fetch(`${base}?${query}`)).status, 400);
+    }
+    const plots = await fetch(land + '725.50');
+    assert.equal(plots.status, 200);
+    assert.deepEqual((await plots.json() as { items: unknown[] }).items, []);
     const search = await fetch(`${base}?purpose=RENT&region=Littoral&min_price=100000`);
     assert.equal(search.status,200);
     const searchBody = await search.json() as { items: Array<{id:string;location:{city:string;neighborhood?:string};media:Array<{id:string}>}> };

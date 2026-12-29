@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { PublicListing } from "@pachi/contracts";
 import {
+  changeFilter,
+  remainingErrors,
   createMarketplaceClient,
   dedupeMedia,
   MarketplaceError,
@@ -477,5 +479,55 @@ void test("published review projection validates public fields and excludes mode
       reputation: { count: 3, average: 4 },
     }).reputation(id),
     code("unavailable"),
+  );
+});
+
+void test("plot size is a single, positive LAND decimal that survives purpose changes", () => {
+  const land = changeFilter(
+    { min_bedrooms: "1", min_bathrooms: "1", furnishing: "FURNISHED" },
+    "property_type",
+    "LAND",
+  );
+  assert.deepEqual(land, { property_type: "LAND" });
+  const sized = changeFilter(land, "min_size_sqm", "725.50");
+  assert.equal(
+    serializeQuery(changeFilter(sized, "purpose", "RENT")).get("min_size_sqm"),
+    "725.5",
+  );
+  assert.deepEqual(changeFilter(sized, "property_type", "HOUSE"), {
+    property_type: "HOUSE",
+  });
+  for (const value of [
+    "",
+    "0",
+    "-1",
+    "NaN",
+    "1e2",
+    "1000000000000",
+    "725.501",
+    "1&min_size_sqm=2",
+  ]) {
+    const input = parseQueryParams(
+      new URLSearchParams("property_type=LAND&min_size_sqm=" + value),
+    );
+    assert.throws(() => serializeQuery(input), MarketplaceError);
+  }
+  assert.throws(() => serializeQuery({ min_size_sqm: "1" }), MarketplaceError);
+});
+
+void test("editing the type removes only obsolete feedback", () => {
+  const home = { min_price: "1.5", min_bedrooms: "-1" };
+  const land = changeFilter(home, "property_type", "LAND");
+  const errors = remainingErrors(validateQuery(home).errors, land, "property_type");
+  assert.deepEqual(errors, { min_price: "whole_number" });
+  const invalid = { ...land, min_size_sqm: "NaN" };
+  assert.deepEqual(
+    remainingErrors(validateQuery(invalid).errors, changeFilter(invalid, "property_type", "HOUSE"), "property_type"),
+    errors,
+  );
+  const mismatch = { ...home, min_size_sqm: "725.5" };
+  assert.deepEqual(
+    remainingErrors(validateQuery(mismatch).errors, changeFilter(mismatch, "property_type", "LAND"), "property_type"),
+    errors,
   );
 });
