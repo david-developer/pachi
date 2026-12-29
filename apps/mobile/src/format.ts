@@ -54,10 +54,12 @@ export function areaLabel(size: string | null, locale: Locale) {
   return `${value} m²`;
 }
 export function propertyFacts(
-  { bedrooms, bathrooms, size_sqm }: PublicListing["property"],
+  { property_type, bedrooms, bathrooms, size_sqm }: PublicListing["property"],
   locale: Locale,
   t: (key: string) => string,
 ) {
+  const area = areaLabel(size_sqm, locale);
+  if (property_type === "LAND") return { beds: null, baths: null, area };
   const singular = (count: number) =>
     count === 1 || (locale === "fr" && count === 0);
   const beds =
@@ -68,7 +70,7 @@ export function propertyFacts(
     bathrooms === null
       ? null
       : `${bathrooms} ${t(singular(bathrooms) ? "bath" : "baths")}`;
-  return { beds, baths, area: areaLabel(size_sqm, locale) };
+  return { beds, baths, area };
 }
 export function locationLabel(listing: PublicListing) {
   return [listing.location.neighborhood, listing.location.city]

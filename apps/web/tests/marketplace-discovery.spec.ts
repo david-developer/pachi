@@ -155,3 +155,54 @@ test('mobile navigation opens by keyboard, follows discovery links and closes wi
   await expect(navigation).not.toBeVisible();
   await expect(menu).toBeFocused();
 });
+
+for (const width of [390, 1280]) {
+  test(`legacy land facts stay out of public cards and detail at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const home = { ...testListing, title: 'TEST zero home', property: { ...testListing.property, bedrooms: 0, bathrooms: 0 } };
+    const plots = ['725.5', null].map((size, index) => ({
+      ...testListings[2]!, id: `00000000-0000-4000-8000-00000000021${index}`,
+      title: `TEST plot ${index}`, description: 'Synthetic plot',
+      property: { ...testListing.property, property_type: 'LAND' as const, size_sqm: size },
+    }));
+    await marketplaceFixture(page, [...plots, home]);
+    const rooms = /\b(?:beds?|baths?|bedrooms?|bathrooms?|furnishing|furnished)\b/i;
+    for (const path of ['/', '/listings']) {
+      await page.goto(path);
+      const cards = page.locator('a.listingCard');
+      await expect(cards.first()).toBeVisible();
+      for (const plot of plots) {
+        const card = cards.filter({ hasText: plot.title }).first();
+        await expect(card).toBeVisible();
+        expect.soft(await card.innerText()).not.toMatch(rooms);
+        expect.soft(await card.ariaSnapshot()).not.toMatch(rooms);
+        if (plot.property.size_sqm) await expect(card).toContainText('725.5 m²');
+        else await expect(card).not.toContainText('m²');
+      }
+      const dwelling = cards.filter({ hasText: home.title }).first();
+      await expect(dwelling).toContainText('0 beds');
+      await expect(dwelling).toContainText('0 baths');
+    }
+    const explicit = { property_type: 'LAND', min_bedrooms: '2', min_bathrooms: '1', furnishing: 'PARTLY_FURNISHED' };
+    const search = page.waitForRequest(request => new URL(request.url()).pathname === '/api/public/listings');
+    await page.goto('/listings?' + new URLSearchParams(explicit));
+    expect(Object.fromEntries(new URL((await search).url()).searchParams)).toEqual(explicit);
+    await expect(page.locator('.searchChip')).toContainText(['2+ bedrooms', '1+ bathrooms', 'partly furnished']);
+    for (const item of [...plots, home]) {
+      await page.goto('/listings/' + item.id);
+      await expect(page.getByRole('heading', { name: item.title })).toBeVisible();
+      const details = page.locator('.detailPropertyFacts');
+      const metrics = page.locator('.detailKeyFacts');
+      if (item === home) {
+        await expect(metrics).toContainText('0 bedrooms');
+        await expect(metrics).toContainText('0 bathrooms');
+        await expect(details).toContainText('Partly furnished');
+      } else {
+        await expect.soft(details).not.toContainText('Furnishing');
+        expect.soft(await metrics.count() ? await metrics.innerText() : '').not.toMatch(rooms);
+        if (item.property.size_sqm) await expect(metrics).toContainText('725.5 m²');
+        else await expect.soft(metrics).toHaveCount(0);
+      }
+    }
+  });
+}

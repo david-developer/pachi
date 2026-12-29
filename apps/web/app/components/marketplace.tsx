@@ -73,9 +73,10 @@ export function ListingCard({ listing }: { listing: PublicListing }) {
   const cover = listing.media.find((media) => media.is_cover && media.widths.length > 0) ?? listing.media.find((media) => media.widths.length > 0);
   const source = cover ? listingMediaUrl(listing, cover) : '';
   const [failedSource, setFailedSource] = useState('');
+  const isLand = listing.property.property_type === 'LAND';
   const facts = [
-    ...(listing.property.bedrooms !== null ? [{ kind: 'bed' as const, label: `${listing.property.bedrooms} bed${listing.property.bedrooms === 1 ? '' : 's'}` }] : []),
-    ...(listing.property.bathrooms !== null ? [{ kind: 'bath' as const, label: `${listing.property.bathrooms} bath${listing.property.bathrooms === 1 ? '' : 's'}` }] : []),
+    ...(!isLand && listing.property.bedrooms !== null ? [{ kind: 'bed' as const, label: `${listing.property.bedrooms} bed${listing.property.bedrooms === 1 ? '' : 's'}` }] : []),
+    ...(!isLand && listing.property.bathrooms !== null ? [{ kind: 'bath' as const, label: `${listing.property.bathrooms} bath${listing.property.bathrooms === 1 ? '' : 's'}` }] : []),
     ...(listing.property.size_sqm ? [{ kind: 'area' as const, label: `${listing.property.size_sqm} m²` }] : []),
   ];
 

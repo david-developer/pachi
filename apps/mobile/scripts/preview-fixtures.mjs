@@ -39,6 +39,12 @@ const landInventory = [{
   property: { property_type: 'LAND', bedrooms: null, bathrooms: null, size_sqm: '725.5', furnishing: null },
   location: { ...saleHouse.location, neighborhood: 'Akwa' },
 }, saleHouse];
+const legacyPlot = { ...landInventory[0].property, bedrooms: 3, bathrooms: 2, furnishing: 'FURNISHED' };
+const legacyLandInventory = [
+  { ...landInventory[0], property: legacyPlot },
+  { ...landInventory[0], id: '00000000-0000-4000-8000-000000000212', title: 'TEST · Unknown plot', property: { ...legacyPlot, size_sqm: null } },
+  { ...saleHouse, title: 'TEST · Zero home', property: { ...saleHouse.property, bedrooms: 0, bathrooms: 0, furnishing: 'FURNISHED' } },
+];
 const factInventory = [
   { bedrooms: null, bathrooms: null, size_sqm: null },
   { bedrooms: 0, bathrooms: 1, size_sqm: null },
@@ -48,7 +54,7 @@ const factInventory = [
   ...testListings[index],
   property: { ...testListings[index].property, ...facts },
 }));
-const scenarios = new Set(['normal', 'land', 'expired-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const scenarios = new Set(['normal', 'land', 'legacy-land', 'expired-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -101,6 +107,7 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       if (url.pathname === '/__test/status') return reply(request, response, 200, { inventory: 'SYNTHETIC TEST ONLY', read_only: true, scenario: currentScenario });
       const publicPath = url.pathname.replace(/^\/v1/, '');
       const inventory = currentScenario === 'land' ? landInventory
+        : currentScenario === 'legacy-land' ? legacyLandInventory
         : currentScenario === 'card-facts' ? factInventory : testListings;
       if (publicPath === '/public/listings') {
         if (currentScenario === 'expired-page') {

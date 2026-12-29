@@ -255,6 +255,55 @@ try {
     }
   }
   for (const locale of ['en', 'fr']) {
+    for (const width of [320, 390, 960]) {
+      await check(`legacy land facts (${locale})`, width, 'legacy-land', async page => {
+        const fr = locale === 'fr';
+        const area = fr ? '725,5 m²' : '725.5 m²';
+        const rooms = /\b(?:beds?|baths?|bedrooms?|bathrooms?|chambres?|salles? de bains?|furnishing|furnished|ameublement|meublé)/iu;
+        const observed = {};
+        for (const path of ['/', '/listings?limit=3']) {
+          await page.goto(base + path);
+          await expect(cardLinks(page)).toHaveCount(3);
+          for (const title of ['Akwa plot', 'Unknown plot', 'Zero home']) {
+            const link = page.getByRole('link', { name: new RegExp(title) });
+            observed[path + title] = [await link.innerText(), await link.getAttribute('aria-label')];
+          }
+        }
+        for (const title of ['Akwa plot', 'Unknown plot', 'Zero home']) {
+          await page.getByRole('link', { name: new RegExp(title) }).click();
+          await expect(page.getByTestId('listing-price-amount')).toBeVisible();
+          const text = await page.locator('body').innerText();
+          observed['detail ' + title] = [text];
+          await page.goBack();
+          await expect(cardLinks(page)).toHaveCount(3);
+        }
+        for (const [surface, values] of Object.entries(observed)) {
+          for (const value of values) {
+            assert.ok(value, surface);
+            if (surface.endsWith('Zero home')) {
+              if (surface.startsWith('detail')) {
+                assert.match(value, fr ? /0\s+Chambres/i : /0\s+Bedrooms/i);
+                assert.match(value, fr ? /0\s+Salles de bains/i : /0\s+Bathrooms/i);
+                assert.match(value, fr ? /Meublé/ : /Furnished/);
+              } else {
+                assert.match(value, fr ? /0 chambre/ : /0 beds/);
+                assert.match(value, fr ? /0 salle de bain/ : /0 baths/);
+              }
+            } else {
+              assert.doesNotMatch(value, rooms, surface);
+              if (surface.endsWith('Akwa plot')) assert.ok(value.includes(area), surface);
+              else assert.doesNotMatch(value, /m²/, surface);
+            }
+          }
+        }
+        const explicit = { property_type: 'LAND', min_bedrooms: '2', min_bathrooms: '1', furnishing: 'FURNISHED' };
+        await page.goto(base + '/listings?' + new URLSearchParams(explicit));
+        await expect(cardLinks(page)).toHaveCount(2);
+        assert.deepEqual(Object.fromEntries(lastSearch()), explicit);
+      }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+    }
+  }
+  for (const locale of ['en', 'fr']) {
     for (const width of [320, 390, 768, 1440]) {
       await check(`Home shows only reported property facts (${locale})`, width, 'card-facts', async page => {
         const fr = locale === 'fr';

@@ -153,6 +153,7 @@ export default function ListingDetail() {
     if (router.canGoBack()) router.back();
     else router.replace(safeReturnTo(params.returnTo));
   };
+  const isLand = listing?.property.property_type === "LAND";
   const terms = listing ? offeringFacts(listing, locale, money) : [];
 
   return (
@@ -201,7 +202,7 @@ export default function ListingDetail() {
           <View style={[styles.layout, wide && styles.wideLayout]}>
             <View style={[styles.main, wide && styles.wideMain]}>
               <View style={styles.metrics}>
-                {listing.property.bedrooms !== null && (
+                {!isLand && listing.property.bedrooms !== null && (
                   <View style={styles.metric}>
                     <Text style={styles.metricValue}>
                       {listing.property.bedrooms}
@@ -209,7 +210,7 @@ export default function ListingDetail() {
                     <Text style={styles.metricLabel}>{copy.beds}</Text>
                   </View>
                 )}
-                {listing.property.bathrooms !== null && (
+                {!isLand && listing.property.bathrooms !== null && (
                   <View style={styles.metric}>
                     <Text style={styles.metricValue}>
                       {listing.property.bathrooms}
@@ -224,9 +225,7 @@ export default function ListingDetail() {
                       <Text style={styles.squareMetres}>m²</Text>
                     </Text>
                     <Text style={styles.metricLabel}>
-                      {listing.property.property_type === "LAND"
-                        ? copy.plotArea
-                        : copy.area}
+                      {isLand ? copy.plotArea : copy.area}
                     </Text>
                   </View>
                 )}
@@ -255,7 +254,7 @@ export default function ListingDetail() {
                     },
                     {
                       label: copy.furnishing,
-                      value: listing.property.furnishing
+                      value: !isLand && listing.property.furnishing
                         ? furnishingLabel(listing.property.furnishing, locale)
                         : null,
                     },
