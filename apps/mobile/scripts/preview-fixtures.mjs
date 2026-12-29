@@ -54,7 +54,7 @@ const factInventory = [
   ...testListings[index],
   property: { ...testListings[index].property, ...facts },
 }));
-const scenarios = new Set(['normal', 'land', 'legacy-land', 'expired-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const scenarios = new Set(['normal', 'land', 'legacy-land', 'expired-page', 'restart-same', 'restart-changed', 'repeat-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -110,6 +110,19 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
         : currentScenario === 'legacy-land' ? legacyLandInventory
         : currentScenario === 'card-facts' ? factInventory : testListings;
       if (publicPath === '/public/listings') {
+        if (['restart-same', 'restart-changed', 'repeat-page'].includes(currentScenario)) {
+          const attempt = failures++;
+          if (attempt === 1 && currentScenario !== 'repeat-page')
+            return reply(request, response, 400, { code: 'PUBLIC_CURSOR_INVALID' });
+          const result = searchFixture(url.searchParams);
+          if (!result) return reply(request, response, 400, { code: 'INVALID_TEST_CURSOR' });
+          if (attempt === 0 && currentScenario === 'restart-changed') result.next_cursor = 'old';
+          if (attempt === 1 && currentScenario === 'repeat-page') {
+            result.has_more = true;
+            result.next_cursor = url.searchParams.get('cursor');
+          }
+          return reply(request, response, 200, result);
+        }
         if (currentScenario === 'expired-page') {
           if (url.searchParams.has('cursor')) return reply(request, response, 400, { code: 'PUBLIC_CURSOR_INVALID' });
           const attempt = failures++;

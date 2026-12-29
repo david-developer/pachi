@@ -1135,6 +1135,44 @@ try {
         [filters, { ...filters, cursor: 'expired' }, filters, filters]);
     }, { locale: fr ? 'fr-CM' : 'en-GB' });
   }
+  for (const locale of ['en', 'fr']) for (const scenario of ['restart-same', 'restart-changed', 'repeat-page']) {
+    await check(`pagination anchor ${scenario} (${locale})`, 390, scenario, async page => {
+      const fr = locale === 'fr';
+      const start = preview.requests.length;
+      const filters = { purpose: 'RENT', available_from: '2026-10-01', sort: 'price_asc' };
+      const more = page.getByRole('button', { name: fr ? 'Voir plus d’annonces' : 'Load more listings', exact: true });
+      const restart = page.getByRole('button', { name: fr ? 'Recharger les résultats' : 'Restart results', exact: true });
+      const retry = page.getByRole('button', { name: fr ? 'Réessayer' : 'Try again', exact: true });
+      await page.goto(`${base}/listings?${new URLSearchParams(filters)}`);
+      const ids = () => cardLinks(page).evaluateAll(cards => cards.map(card => card.getAttribute('data-testid')));
+      await expect(cardLinks(page)).toHaveCount(2);
+      const first = await ids();
+      await more.click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      assert.deepEqual(await ids(), first);
+      const expected = [filters, { ...filters, cursor: scenario === 'restart-changed' ? 'old' : 'test-offset-2' }];
+      if (scenario === 'repeat-page') {
+        await expect(restart).toHaveCount(0);
+        await retry.click();
+      } else {
+        await expect(retry).toHaveCount(0);
+        await restart.click();
+        await expect(more).toBeEnabled();
+        assert.deepEqual(await ids(), first);
+        expected.push(filters);
+        await more.click();
+      }
+      await expect(cardLinks(page)).toHaveCount(3);
+      const final = await ids();
+      assert.deepEqual(final.slice(0, 2), first);
+      assert.equal(new Set(final).size, 3);
+      await expect(cardLinks(page).last()).toHaveAccessibleName(/Spacious home/);
+      await expect(more).toHaveCount(0);
+      expected.push({ ...filters, cursor: 'test-offset-2' });
+      const reads = preview.requests.slice(start).filter(request => request.path === '/v1/public/listings');
+      assert.deepEqual(reads.map(request => Object.fromEntries(new URLSearchParams(request.query))), expected);
+    }, { locale: locale === 'fr' ? 'fr-CM' : 'en-GB' });
+  }
   await check('pagination failure preserves cards and retries the same cursor once', 390, 'page-fail-once', async page => {
     await page.goto(`${base}/listings?purpose=RENT`);
     await expect(cardLinks(page)).toHaveCount(2);

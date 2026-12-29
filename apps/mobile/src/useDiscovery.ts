@@ -105,8 +105,8 @@ export function useDiscovery(input: Query, enabled = true) {
         controller.signal,
       );
       if (current !== generation.current || controller.signal.aborted) return;
-      // A repeated cursor cannot make progress; keep existing results and offer retry.
-      if (response.has_more && response.next_cursor === cursor)
+      // A restart sends no cursor and may legitimately return the same first-page anchor.
+      if (!restart && response.has_more && response.next_cursor === cursor)
         throw new MarketplaceError("unavailable");
       setState((value) => ({
         ...value,
