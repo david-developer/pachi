@@ -60,9 +60,11 @@ export async function readPublicListingVisibilities(sql: Sql, listingIds: string
       SELECT 1 FROM phone_contacts pc WHERE pc.user_id=u.id AND pc.verified_at IS NOT NULL AND pc.replaced_at IS NULL
     )) AS provider_eligible,
     EXISTS (
-      SELECT 1 FROM verification_claims vc JOIN verification_cases c ON c.id=vc.source_case_id
-      WHERE vc.provider_profile_id=pp.id AND vc.status='VERIFIED' AND vc.valid_from<=statement_timestamp() AND vc.valid_until>statement_timestamp()
-        AND vc.revoked_at IS NULL AND (c.policy_version <> 'provider-identity-synthetic-v1' OR ${options.allowSyntheticVerification === true})
+      SELECT 1 FROM verification_claims vc
+      JOIN verification_cases c ON c.id=vc.source_case_id AND c.provider_profile_id=pp.id AND c.applicant_user_id=u.id
+      WHERE vc.provider_profile_id=pp.id AND vc.claim_type='PROVIDER_IDENTITY' AND vc.status='VERIFIED' AND vc.revoked_at IS NULL
+        AND vc.valid_from<=statement_timestamp() AND vc.valid_until>statement_timestamp() AND c.state='VERIFIED'
+        AND (c.policy_version <> 'provider-identity-synthetic-v1' OR ${options.allowSyntheticVerification === true})
     ) AS identity_current,
     (o.purpose=l.purpose AND ov.currency='XAF' AND ov.amount_minor>0
       AND ov.pricing_period=CASE l.purpose WHEN 'RENT' THEN 'MONTHLY' WHEN 'SALE' THEN 'TOTAL' ELSE 'NIGHTLY' END

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import postgres from 'postgres';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { AuthorityRiskStore } from './authority-risk.js';
 import { createDatabase } from './client.js';
 import { ListingSubmissionStore } from './listing-submission.js';
@@ -9,6 +11,116 @@ import { PublicListingStore } from './public-listing.js';
 import { readPublicListingVisibilities } from './listing-visibility.js';
 
 const integration = process.env.DATABASE_TEST_URL ? test : test.skip;
+if (process.env.DATABASE_TEST_URL) {
+  const url = new URL(process.env.DATABASE_TEST_URL);
+  assert.equal(url.hostname, 'localhost');
+  assert.equal(url.port, '5433');
+  assert.equal(url.pathname, '/pachi_test');
+}
+
+void integration('newest cursor preserves microseconds, UUID ties and filter binding', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const store = new PublicListingStore(client, true);
+    const authority = new AuthorityRiskStore(client);
+    const first = await createPublishedFixture(client, false, 725.5);
+    const tied = [await createPublishedFixture(client, false, 725.5), await createPublishedFixture(client, false, 725.5)];
+    const last = await createPublishedFixture(client, false, 725.5);
+    for (const row of [first, ...tied]) await authority.evaluate(row.relationshipId);
+    await client`UPDATE listings SET approved_at = CASE id
+      WHEN ${first.listingId} THEN '2026-10-01 12:00:00.123900+00'::timestamptz
+      WHEN ${last.listingId} THEN '2026-10-01 12:00:00.122000+00'::timestamptz
+      ELSE '2026-10-01 12:00:00.123400+00'::timestamptz END`;
+    const query = { propertyType: 'LAND', minSizeSqm: '725.5', limit: 1 };
+    const expected = [first.listingId, ...tied.map(item => item.listingId).sort().reverse(), last.listingId];
+    assert.deepEqual((await store.search({ ...query, limit: 20 })).items.map(item => item.id), expected);
+    let page = await store.search(query);
+    const cursor = page.next_cursor;
+    assert.ok(cursor);
+    await assert.rejects(store.search({ ...query, minSizeSqm: '725.51', cursor }), { code: 'PUBLIC_CURSOR_INVALID' });
+    const anchor = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { value: string };
+    assert.equal(anchor.value, '2026-10-01T12:00:00.123900Z');
+    const legacy = Buffer.from(JSON.stringify({ ...anchor, value: '2026-10-01T12:00:00.123Z' })).toString('base64url');
+    await assert.rejects(store.search({ ...query, cursor: legacy }), { code: 'PUBLIC_CURSOR_INVALID' });
+    for (const [index, id] of expected.entries()) {
+      assert.deepEqual(page.items.map(item => item.id), [id], `newest page ${index + 1}`);
+      assert.equal(page.has_more, index < expected.length - 1);
+      assert.equal(page.next_cursor !== null, page.has_more);
+      if (page.next_cursor) page = await store.search({ ...query, cursor: page.next_cursor });
+    }
+  } finally { await client.end(); }
+});
+
+void integration('newest cursor scans through a full batch of ineligible candidates', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    // Fill one complete internal batch with published rows lacking approved authority.
+    for (let i = 0; i < 100; i++) await createPublishedFixture(client, true);
+    const first = await createPublishedFixture(client);
+    const last = await createPublishedFixture(client);
+    await new AuthorityRiskStore(client).evaluate(first.relationshipId);
+    await client`UPDATE listings SET approved_at = CASE id
+      WHEN ${first.listingId} THEN '2026-10-01 12:00:00.124000+00'::timestamptz
+      WHEN ${last.listingId} THEN '2026-10-01 12:00:00.123400+00'::timestamptz
+      ELSE '2026-10-01 12:00:00.123900+00'::timestamptz END`;
+    const store = new PublicListingStore(client, true);
+    assert.equal((await store.detail(last.listingId)).id, last.listingId);
+    const page = await store.search({ limit: 1 });
+    const full = await store.search({ limit: 2 });
+    assert.deepEqual(page.items.map(item => item.id), [first.listingId]);
+    assert.deepEqual({ hasMore: page.has_more, loaded: full.items.length }, { hasMore: true, loaded: 2 });
+    assert.deepEqual(full.items.map(item => item.id), [first.listingId, last.listingId]);
+    assert.ok(page.next_cursor);
+    const end = await store.search({ limit: 1, cursor: page.next_cursor });
+    assert.deepEqual(end.items.map(item => item.id), [last.listingId]);
+    assert.equal(end.has_more, false);
+    assert.equal(end.next_cursor, null);
+  } finally { await client.end(); }
+});
+
+void integration('minimum plot size is inclusive, visibility guarded and bound to each page', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const store = new PublicListingStore(client, true);
+    const flat = await createPublishedFixture(client);
+    const plot = await createPublishedFixture(client, false, 725.5);
+    const larger = await createPublishedFixture(client, false, 900);
+    const unknown = await createPublishedFixture(client, false, null);
+    // New properties advance the authority source clock for the preceding fixtures.
+    const authority = new AuthorityRiskStore(client);
+    for (const fixture of [flat, plot, larger]) await authority.evaluate(fixture.relationshipId);
+    const land = { propertyType: 'LAND' };
+    const ids = async (minSizeSqm: string) => (await store.search({ ...land, minSizeSqm })).items.map(item => item.id).sort();
+    assert.equal((await store.search({})).items.length, 4);
+    assert.ok((await store.search(land)).items.some(item => item.id === unknown.listingId));
+    for (const size of ['0.01', '725.49', '725.5', '725.50']) {
+      assert.deepEqual(await ids(size), [plot.listingId, larger.listingId].sort());
+    }
+    assert.deepEqual(await ids('725.51'), [larger.listingId]);
+    assert.deepEqual(await ids('1000'), []);
+    assert.deepEqual(await ids('999999999999.99'), []);
+    await assert.rejects(store.search({ minSizeSqm: '1' }), { code: 'PUBLIC_FILTER_INVALID' });
+    const query = { ...land, minSizeSqm: '725.50', limit: 1, sort: 'price_asc' } as const;
+    const first = await store.search(query);
+    const cursor = first.next_cursor;
+    assert.ok(cursor);
+    const last = await store.search({ ...query, minSizeSqm: '725.5', cursor });
+    assert.deepEqual([...first.items, ...last.items].map(item => item.id).sort(), [plot.listingId, larger.listingId].sort());
+    assert.equal(last.next_cursor, null);
+    await assert.rejects(store.search({ ...query, cursor, minSizeSqm: '725.51' }), { code: 'PUBLIC_CURSOR_INVALID' });
+    await assert.rejects(store.search({ ...land, limit: 1, sort: 'price_asc', cursor }), { code: 'PUBLIC_CURSOR_INVALID' });
+    const payload = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as { signature: string };
+    payload.signature = payload.signature.replace('725.5', '1');
+    await assert.rejects(store.search({ ...query, cursor: Buffer.from(JSON.stringify(payload)).toString('base64url') }), { code: 'PUBLIC_CURSOR_INVALID' });
+    await client`UPDATE listings SET last_confirmed_at=statement_timestamp()-interval '2 seconds', expires_at=statement_timestamp()-interval '1 second' WHERE id=${larger.listingId}`;
+    assert.deepEqual(await ids('725.5'), [plot.listingId]);
+  } finally {
+    await client.end();
+  }
+});
 
 void integration('public search and detail share the current visibility policy and safe projection', async () => {
   const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
@@ -27,6 +139,7 @@ void integration('public search and detail share the current visibility policy a
     assert.equal((await publicStore.detail(fixture.listingId)).id, fixture.listingId);
     assert.deepEqual((await defaultStore.search({})).items, []);
     await assert.rejects(defaultStore.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+    await assert.rejects(defaultStore.media(fixture.listingId, fixture.mediaId, 640), { code: 'PUBLIC_LISTING_NOT_FOUND' });
 
     await client`UPDATE listings SET public_location_mode='HIDDEN' WHERE id=${fixture.listingId}`;
     const hidden = await publicStore.detail(fixture.listingId);
@@ -63,6 +176,207 @@ void integration('public filter and cursor validation is bounded and determinist
   } finally {
     await client`TRUNCATE users RESTART IDENTITY CASCADE`;
     await client.end();
+  }
+});
+
+void integration('public detail exposes only the matching provider identity, declaration and server confirmation', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const first = await createPublishedFixture(client);
+    const other = await createPublishedFixture(client);
+    await client`UPDATE provider_profiles SET display_name='Fako Living' WHERE id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${first.accountId})`;
+    await client`UPDATE provider_profiles SET display_name='Other public provider' WHERE id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${other.accountId})`;
+    await client`UPDATE users SET display_name='PRIVATE_LEGAL_NAME_CANARY'`;
+    const confirmed = (await client<{last_confirmed_at: Date}[]>`UPDATE listings SET last_confirmed_at=statement_timestamp()-interval '1 day' WHERE id=${first.listingId} RETURNING last_confirmed_at`)[0]!.last_confirmed_at;
+    await new AuthorityRiskStore(client).evaluate(first.relationshipId);
+    await new AuthorityRiskStore(client).evaluate(other.relationshipId);
+    const store = new PublicListingStore(client, true);
+    const detail = await store.detail(first.listingId);
+    assert.deepEqual(detail.provider, { display_name: 'Fako Living', identity_verified: true, authority_declared: true });
+    assert.equal(detail.last_confirmed_at, new Date(confirmed).toISOString());
+    assert.deepEqual((await store.detail(other.listingId)).provider, { display_name: 'Other public provider', identity_verified: true, authority_declared: true });
+    const serialized = JSON.stringify(detail);
+    for (const privateValue of [first.accountId, first.relationshipId, first.storageReference, 'PRIVATE_LEGAL_NAME_CANARY', 'Other public provider'])
+      assert.equal(serialized.includes(privateValue), false, privateValue);
+    for (const field of ['provider_profile_id', 'provider_account_id', 'provider_property_relationship_id', 'phone_number', 'email', 'verification_case_id', 'authority_risk_case_id', 'authority_risk_evaluation_id', 'authority_verified'])
+      assert.equal(serialized.includes(field), false, field);
+    for (const listing of (await store.search({})).items) {
+      assert.equal(Object.hasOwn(listing, 'provider'), false);
+      assert.equal(Object.hasOwn(listing, 'last_confirmed_at'), false);
+    }
+    await client`UPDATE provider_profiles SET display_name=E'Fako\nLiving' WHERE id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${first.accountId})`;
+    assert.equal((await store.detail(first.listingId)).provider?.display_name, 'Fako Living');
+    await client`UPDATE provider_profiles SET display_name=E'\t\n' WHERE id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${first.accountId})`;
+    const unnamed = await store.detail(first.listingId);
+    assert.equal(Object.hasOwn(unnamed, 'provider'), false);
+    assert.equal(unnamed.id, first.listingId);
+  } finally { await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end(); }
+});
+
+void integration('public search, detail and media reject invalid provider identity', async (t) => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    for (const loss of ['revoked', 'status', 'expired', 'future', 'source-case', 'source-profile', 'source-applicant'] as const) {
+      await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+      const fixture = await createPublishedFixture(client);
+      const store = new PublicListingStore(client, true);
+      assert.equal((await store.search({})).items[0]?.id, fixture.listingId);
+      assert.equal((await store.detail(fixture.listingId)).provider?.identity_verified, true);
+      assert.equal((await store.media(fixture.listingId, fixture.mediaId, 640)).storageReference, fixture.storageReference);
+      if (loss === 'source-profile' || loss === 'source-applicant') {
+        const other = (await client<{id:string}[]>`INSERT INTO users(account_state) VALUES ('ACTIVE') RETURNING id`)[0]!;
+        const subject = (await client<{profile_id:string;user_id:string}[]>`SELECT pp.id AS profile_id,pp.user_id FROM provider_accounts pa JOIN provider_profiles pp ON pp.id=pa.provider_profile_id WHERE pa.id=${fixture.accountId}`)[0]!;
+        let profileId = subject.profile_id;
+        if (loss === 'source-profile') {
+          const profile = (await client<{id:string}[]>`INSERT INTO provider_profiles(user_id,provider_types,display_name,state) VALUES (${other.id},ARRAY['OWNER'],'Other identity subject','ACTIVE') RETURNING id`)[0]!;
+          profileId = profile.id;
+        }
+        // Source-case snapshots are immutable. Seed a distinct mismatched
+        // source, then exercise the claim FK's missing subject constraint.
+        const source = (await client<{id:string}[]>`INSERT INTO verification_cases(provider_profile_id,applicant_user_id,verification_type,state,policy_version,idempotency_key,submitted_at,valid_until)
+          VALUES (${profileId},${loss === 'source-applicant' ? other.id : subject.user_id},'PROVIDER_IDENTITY','VERIFIED','provider-identity-synthetic-v1',${randomUUID()},statement_timestamp(),statement_timestamp()+interval '1 year') RETURNING id`)[0]!;
+        await client`UPDATE verification_claims SET source_case_id=${source.id} WHERE provider_profile_id=${subject.profile_id}`;
+      } else if (loss === 'source-case')
+        await client`UPDATE verification_cases SET state='REVOKED' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      else if (loss === 'revoked')
+        await client`UPDATE verification_claims SET revoked_at=statement_timestamp() WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      else if (loss === 'status')
+        await client`UPDATE verification_claims SET status='REVOKED' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      else if (loss === 'expired')
+        await client`UPDATE verification_claims SET valid_until=statement_timestamp()-interval '1 second' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      else
+        await client`UPDATE verification_claims SET valid_from=statement_timestamp()+interval '1 day' WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+      await t.test(`${loss} hides search results`, async () => {
+        assert.deepEqual((await store.search({})).items.map(item => item.id), []);
+      });
+      await t.test(`${loss} denies detail`, async () => {
+        await assert.rejects(store.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+      });
+      await t.test(`${loss} denies media`, async () => {
+        await assert.rejects(store.media(fixture.listingId, fixture.mediaId, 640), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+      });
+    }
+  } finally { await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end(); }
+});
+
+for (const loss of ['identity', 'relationship'] as const) void integration(`public provider context rejects ${loss} revoked after the final visibility snapshot`, async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  const writer = postgres(process.env.DATABASE_TEST_URL!, { max: 1, prepare: false });
+  drizzle(writer);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const fixture = await createPublishedFixture(client);
+    let visibilityReads = 0;
+    const store = new PublicListingStore(client, true, async (sql, ids, options) => {
+      const snapshot = await readPublicListingVisibilities(sql, ids, options);
+      assert.equal(snapshot.get(fixture.listingId)?.visible, true);
+      if (++visibilityReads === 2) {
+        // Commit on an independent connection after the last shared check has
+        // produced its eligible snapshot, immediately before context projection.
+        if (loss === 'identity')
+          await writer`UPDATE verification_claims SET revoked_at=statement_timestamp() WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+        else
+          await writer`UPDATE provider_property_relationships SET authorization_status='REVOKED' WHERE id=${fixture.relationshipId}`;
+      }
+      return snapshot;
+    });
+    await assert.rejects(store.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+    assert.equal(visibilityReads, 2, 'the final producing context query rejects the committed loss');
+  } finally {
+    await writer.end();
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end();
+  }
+});
+
+for (const loss of ['identity', 'relationship'] as const) void integration(`public provider context checks ${loss} expiry at the producing statement`, async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  const writer = postgres(process.env.DATABASE_TEST_URL!, { max: 1, prepare: false });
+  drizzle(writer);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const fixture = await createPublishedFixture(client);
+    let reads = 0;
+    const store = new PublicListingStore(client, true, async (sql, ids, options) => {
+      const snapshot = await readPublicListingVisibilities(sql, ids, options);
+      assert.equal(snapshot.get(fixture.listingId)?.visible, true);
+      if (++reads === 2) {
+        // Keep PostgreSQL microseconds: a transaction-time now() check would
+        // accept this boundary, but the later producing statement must deny.
+        const expiry = (await sql<{boundary:string}[]>`SELECT (transaction_timestamp()+interval '1 microsecond')::text AS boundary`)[0]!.boundary;
+        if (loss === 'identity')
+          await writer`UPDATE verification_claims SET valid_until=${expiry}::timestamptz WHERE provider_profile_id=(SELECT provider_profile_id FROM provider_accounts WHERE id=${fixture.accountId})`;
+        else
+          await writer`UPDATE provider_property_relationships SET valid_until=${expiry}::timestamptz WHERE id=${fixture.relationshipId}`;
+      }
+      return snapshot;
+    });
+    await assert.rejects(store.detail(fixture.listingId), { code: 'PUBLIC_LISTING_NOT_FOUND' });
+    assert.equal(reads, 2);
+  } finally {
+    await writer.end();
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end();
+  }
+});
+
+void integration('public provider context remains readable during a pending identity renewal decision', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  const reader = postgres(process.env.DATABASE_TEST_URL!, { max: 1, prepare: false });
+  const writer = postgres(process.env.DATABASE_TEST_URL!, { max: 1, prepare: false });
+  drizzle(reader); drizzle(writer);
+  let release = () => {};
+  let abort = (_error: Error) => {};
+  let write: Promise<unknown> | undefined;
+  let read: Promise<unknown> | undefined;
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const fixture = await createPublishedFixture(client);
+    const subject = (await client<{id:string;user_id:string;source_case_id:string}[]>`SELECT pp.id,pp.user_id,vc.source_case_id FROM provider_accounts pa JOIN provider_profiles pp ON pp.id=pa.provider_profile_id JOIN verification_claims vc ON vc.provider_profile_id=pp.id WHERE pa.id=${fixture.accountId}`)[0]!;
+    await client`UPDATE verification_claims SET valid_until=statement_timestamp()+interval '10 days' WHERE provider_profile_id=${subject.id}`;
+    await client`UPDATE verification_cases SET valid_until=statement_timestamp()+interval '10 days' WHERE id=${subject.source_case_id}`;
+    const renewal = (await client<{id:string}[]>`INSERT INTO verification_cases(provider_profile_id,applicant_user_id,previous_case_id,verification_type,state,policy_version,idempotency_key,submitted_at)
+      VALUES (${subject.id},${subject.user_id},${subject.source_case_id},'PROVIDER_IDENTITY','PENDING','provider-identity-synthetic-v1',${randomUUID()},statement_timestamp()) RETURNING id`)[0]!;
+    const readerPid = (await reader<{pid:number}[]>`SELECT pg_backend_pid() AS pid`)[0]!.pid;
+    const writerPid = (await writer<{pid:number}[]>`SELECT pg_backend_pid() AS pid`)[0]!.pid;
+    let acquired = () => {};
+    const held = new Promise<void>(resolve => { acquired = resolve; });
+    const gate = new Promise<void>((resolve, reject) => { release = resolve; abort = reject; });
+    // Match the existing verification decision's case -> claim -> profile ->
+    // account write order, pausing while the old committed claim remains valid.
+    write = writer.begin(async tx => {
+      await tx`UPDATE verification_cases SET state='VERIFIED',version=version+1,valid_until=statement_timestamp()+interval '1 year' WHERE id=${renewal.id}`;
+      await tx`UPDATE verification_claims SET source_case_id=${renewal.id},valid_from=statement_timestamp(),valid_until=statement_timestamp()+interval '1 year' WHERE provider_profile_id=${subject.id}`;
+      acquired();
+      await gate;
+      await tx`UPDATE provider_profiles SET verification_status='VERIFIED' WHERE id=${subject.id}`;
+      await tx`UPDATE provider_accounts SET updated_at=statement_timestamp() WHERE id=${fixture.accountId}`;
+    });
+    await Promise.race([held, write.then(() => { throw Error('Renewal exited before its barrier'); })]);
+    let settled = false;
+    read = new PublicListingStore(reader, true).detail(fixture.listingId).then(
+      value => { settled = true; return { value, error: null }; },
+      error => { settled = true; return { value: null, error }; },
+    );
+    let blocked = false;
+    const deadline = Date.now() + 5000;
+    while (!settled && Date.now() < deadline) {
+      if ((await client`SELECT pid FROM pg_stat_activity WHERE pid=${readerPid} AND wait_event_type='Lock' AND ${writerPid}=ANY(pg_blocking_pids(${readerPid}))`)[0]) { blocked = true; break; }
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    if (blocked || !settled) abort(new Error('Read-only provider context waited on identity renewal'));
+    assert.equal(blocked, false, 'read-only context adds no renewal row-lock dependency');
+    assert.equal(settled, true, 'current committed provider information remains readable');
+    const result = await read as {value:{provider?:{identity_verified:boolean}} | null;error:unknown};
+    assert.equal(result.error, null);
+    assert.equal(result.value?.provider?.identity_verified, true);
+    release();
+    await write;
+    assert.equal((await client<{source_case_id:string}[]>`SELECT source_case_id FROM verification_claims WHERE provider_profile_id=${subject.id}`)[0]!.source_case_id, renewal.id);
+  } finally {
+    abort(new Error('Release bounded renewal fixture'));
+    await write?.catch(() => {}); await read?.catch(() => {});
+    await reader.end(); await writer.end();
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`; await client.end();
   }
 });
 
@@ -147,7 +461,7 @@ void integration('public visibility loss removes listings from search, detail an
 
 type Fixture = { listingId: string; mediaId: string; accountId: string; relationshipId: string; storageReference: string };
 
-async function createPublishedFixture(client: ReturnType<typeof createDatabase>['client'], skipAuthority = false): Promise<Fixture> {
+async function createPublishedFixture(client: ReturnType<typeof createDatabase>['client'], skipAuthority = false, plotSize?: number | null): Promise<Fixture> {
   const users = await client<{id:string}[]>`INSERT INTO users(account_state) VALUES ('ACTIVE') RETURNING id`;
   const ownerId = users[0]!.id;
   const phone = `+237690${randomUUID().replace(/\D/g,'').slice(0,7).padEnd(7,'0')}`;
@@ -155,7 +469,12 @@ async function createPublishedFixture(client: ReturnType<typeof createDatabase>[
   const profile = await client<{id:string}[]>`INSERT INTO provider_profiles(user_id,provider_types,display_name,state,verification_status) VALUES (${ownerId},ARRAY['OWNER'],'Public synthetic owner','ACTIVE','VERIFIED') RETURNING id`;
   const account = await client<{id:string}[]>`INSERT INTO provider_accounts(provider_profile_id,state) VALUES (${profile[0]!.id},'ACTIVE') RETURNING id`;
   const propertyStore = new PropertyDraftStore(client);
-  const property = await propertyStore.createProperty(ownerId,{propertyType:'APARTMENT',region:'Littoral',city:'Douala',neighborhood:'Akwa',bedrooms:2,relationshipType:'OWNER'});
+  const property = await propertyStore.createProperty(ownerId,{
+    region:'Littoral',city:'Douala',neighborhood:'Akwa',relationshipType:'OWNER',
+    ...(plotSize === undefined ? {propertyType:'APARTMENT',bedrooms:2} :
+      // A legacy plot can have a specification other than area.
+      {propertyType:'LAND', ...(plotSize === null ? {bedrooms:0} : {sizeSqm:plotSize})}),
+  });
   const draft = await propertyStore.createDraft(ownerId,{propertyId:property.id,purpose:'RENT',title:'Public synthetic flat',description:'A public synthetic listing for isolated discovery',amountMinor:200000,availableFrom:'2026-10-01'});
   const verificationCase = await client<{id:string}[]>`INSERT INTO verification_cases(provider_profile_id,applicant_user_id,verification_type,state,policy_version,idempotency_key,submitted_at,valid_until) VALUES (${profile[0]!.id},${ownerId},'PROVIDER_IDENTITY','VERIFIED','provider-identity-synthetic-v1',${randomUUID()},statement_timestamp(),statement_timestamp()+interval '1 year') RETURNING id`;
   await client`INSERT INTO verification_claims(provider_profile_id,claim_type,status,source_case_id,valid_from,valid_until) VALUES (${profile[0]!.id},'PROVIDER_IDENTITY','VERIFIED',${verificationCase[0]!.id},statement_timestamp(),statement_timestamp()+interval '1 year')`;

@@ -546,6 +546,16 @@ capacity and readiness gates permit inclusion.
 - Filter by purpose, property type, price range, bedrooms, bathrooms,
   furnishing, amenities and availability.
 
+- For land, offer an optional minimum plot size in square metres for any
+  purpose. `min_size_sqm` requires `property_type=LAND`. Include known sizes
+  equal to or greater than the minimum. With no minimum, keep the existing
+  search. The query accepts one positive decimal from 0.01 to 999999999999.99
+  m² with up to two fractional digits, a decimal point and no sign, padding,
+  grouping or exponent. French input also accepts a decimal comma. Reject
+  invalid or repeated values. Changing purpose keeps the size. Leaving land
+  clears it. Selecting land clears room and furnishing criteria. Existing
+  shared links retain explicitly applied filters until changed or reset.
+
 - Sort by relevance, newest and price. Distance is enabled only when
   coordinate quality and location permission support it.
 

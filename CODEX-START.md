@@ -1,6 +1,6 @@
 # Pachi G3-I1 — Install the UI skill and redesign PR #51
 
-This file is a ready-to-use Codex task. The accompanying folder contains the authoritative proposed brand direction and an original repo-local UI skill.
+> Historical G3-I1 task. For current work, start with [the working agreement](AGENTS.md) and [the owner-selected Pachi design direction](docs/design/pachi-visual-identity.md#11-pachi-design-standard). The historical import, branch, push and PR instructions below apply only to their original task. Keep the current project guidance in place.
 
 ## Starting constraints
 

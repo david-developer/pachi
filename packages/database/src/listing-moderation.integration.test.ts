@@ -43,11 +43,86 @@ void integration('publishes the exact submitted revision once and is idempotent'
     assert.deepEqual(source!.safe_payload.analytics, {version:1,environment:process.env.ANALYTICS_ENVIRONMENT ?? (process.env.NODE_ENV === 'test' ? 'test' : 'development'),classification:'TEST',region:'Littoral',purpose:'RENT',provider_types:['OWNER'],verification_claim:'PROVIDER_IDENTITY',verification_status:'VERIFIED'});
     const visibility = await readPublicListingVisibility(client, fixture.listingId);
     assert.deepEqual(visibility, { visible: false, reason: 'IDENTITY_NOT_CURRENT' });
+    assert.deepEqual(await readPublicListingVisibility(client, fixture.listingId, { allowSyntheticVerification: true }), { visible: true, reason: 'VISIBLE' });
   } finally {
     await client`TRUNCATE users RESTART IDENTITY CASCADE`;
     await client.end();
   }
 });
+
+const sourceFailures = ['revoked-case', 'wrong-profile', 'wrong-applicant'] as const;
+
+async function invalidateSource(client: ReturnType<typeof createDatabase>['client'], ownerId: string, failure: typeof sourceFailures[number]) {
+  const [claim] = await client<{ provider_profile_id: string; source_case_id: string }[]>`
+    SELECT vc.provider_profile_id, vc.source_case_id FROM verification_claims vc
+    JOIN provider_profiles p ON p.id=vc.provider_profile_id
+    WHERE p.user_id=${ownerId} AND vc.claim_type='PROVIDER_IDENTITY'`;
+  assert.ok(claim);
+  if (failure === 'revoked-case') {
+    await client`UPDATE verification_cases SET state='REVOKED' WHERE id=${claim.source_case_id}`;
+    return;
+  }
+  // Case subjects are immutable. Keep the claim current and change just one source subject.
+  const [other] = await client<{ id: string }[]>`INSERT INTO users(account_state) VALUES ('ACTIVE') RETURNING id`;
+  const profileId = failure === 'wrong-profile'
+    ? (await client<{ id: string }[]>`INSERT INTO provider_profiles(user_id,provider_types,display_name,state)
+        VALUES (${other!.id},ARRAY['OWNER'],'Other synthetic owner','ACTIVE') RETURNING id`)[0]!.id
+    : claim.provider_profile_id;
+  const [source] = await client<{ id: string }[]>`
+    INSERT INTO verification_cases(provider_profile_id,applicant_user_id,verification_type,state,policy_version,idempotency_key,submitted_at,valid_until)
+    VALUES (${profileId},${failure === 'wrong-applicant' ? other!.id : ownerId},'PROVIDER_IDENTITY','VERIFIED',
+      'provider-identity-synthetic-v1',${randomUUID()},statement_timestamp(),statement_timestamp()+interval '1 year') RETURNING id`;
+  await client`UPDATE verification_claims SET source_case_id=${source!.id} WHERE source_case_id=${claim.source_case_id}`;
+}
+
+for (const failure of sourceFailures) {
+  for (const stage of ['before-submit', 'after-submit']) {
+    void integration(`provider identity source: ${failure} ${stage}`, async () => {
+      const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+      try {
+        await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+        const fixture = await createFixture(client);
+        const { ownerId, listingId } = fixture;
+        const submissions = new ListingSubmissionStore(client, true);
+        const submitted = stage === 'after-submit' ? await submit(fixture, submissions) : null;
+        const snapshot = async () => (await client`
+          SELECT publication_status, moderation_status, approved_revision_id, approved_submission_id, approved_by_user_id,
+            approved_at::text, last_confirmed_at::text, expires_at::text, freshness_episode_id, lifecycle_version,
+            (SELECT count(*)::int FROM listing_submissions WHERE listing_id=${listingId}) AS submissions
+          FROM listings WHERE id=${listingId}`)[0]!;
+        const before = await snapshot();
+        assert.equal(before.publication_status, submitted ? 'PENDING_REVIEW' : 'DRAFT');
+        assert.equal(before.moderation_status, submitted ? 'IN_REVIEW' : 'NOT_REVIEWED');
+        assert.equal(before.submissions, submitted ? 1 : 0);
+        await invalidateSource(client, ownerId, failure);
+        const identity = 'PROVIDER_IDENTITY_VERIFICATION_UNAVAILABLE';
+        if (submitted) {
+          assert.ok(submitted.submission);
+          const input = decision(submitted.submission.id, submitted.submission.revisionId, submitted.readiness.revisionVersion, 'APPROVE_AND_PUBLISH');
+          const moderation = new ListingModerationStore(client, submissions);
+          await assert.rejects(moderation.decide(fixture.staff, listingId, input), { code: 'PUBLICATION_REQUIREMENTS_BLOCKED' });
+          assert.equal((await client`SELECT 1 FROM audit_events WHERE target_id=${listingId}
+            AND action='LISTING_REVISION_MODERATION_DENIED' AND reason_code='PUBLICATION_REQUIREMENTS_BLOCKED'`).length, 1);
+        } else {
+          const blocked = await submit(fixture, submissions);
+          assert.equal(blocked.submission, null);
+          assert.equal(blocked.readiness.canSubmit, false);
+          assert.equal(blocked.readiness.checks.find(check => check.code === identity)?.status, 'BLOCKED');
+        }
+        const readiness = await submissions.readiness(ownerId, listingId);
+        assert.equal(readiness.canSubmit, false);
+        assert.deepEqual(readiness.checks.filter(check => check.status === 'BLOCKED').map(check => check.code), [identity]);
+        assert.deepEqual(await snapshot(), before);
+        assert.equal((await client`SELECT 1 FROM listing_revision_moderation_actions WHERE listing_id=${listingId}`).length, 0);
+        assert.equal((await client`SELECT 1 FROM audit_events WHERE target_id=${listingId} AND action='LISTING_APPROVE_AND_PUBLISH'`).length, 0);
+        assert.equal((await client`SELECT 1 FROM listing_revision_moderation_outbox WHERE event_type='LISTING_PUBLISHED'`).length, 0);
+      } finally {
+        await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+        await client.end();
+      }
+    });
+  }
+}
 
 void integration('request changes preserves the episode and corrected resubmission is a new exact episode', async () => {
   const { client } = createDatabase(process.env.DATABASE_TEST_URL!);

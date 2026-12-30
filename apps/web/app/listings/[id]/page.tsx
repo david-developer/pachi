@@ -53,9 +53,11 @@ function Price({ price }: { price: PublicListing['price'] }) {
 }
 
 function PropertyMetrics({ listing }: { listing: PublicListing }) {
+  const isLand = listing.property.property_type === 'LAND';
+  if (isLand && listing.property.size_sqm == null) return null;
   return <ul className="detailKeyFacts" aria-label="Key property specifications">
-    {listing.property.bedrooms != null && <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 18v-6h18v6M3 16h18M5 12V6h14v6M7 12V9h4v3m2 0V9h4v3M3 18v2m18-2v2" /></svg><span>{listing.property.bedrooms} {listing.property.bedrooms === 1 ? 'bedroom' : 'bedrooms'}</span></li>}
-    {listing.property.bathrooms != null && <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 11h18v3a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-3Zm3 0V5a2 2 0 0 1 4 0M7 19l-1 2m11-2 1 2" /></svg><span>{listing.property.bathrooms} {listing.property.bathrooms === 1 ? 'bathroom' : 'bathrooms'}</span></li>}
+    {!isLand && listing.property.bedrooms != null && <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 18v-6h18v6M3 16h18M5 12V6h14v6M7 12V9h4v3m2 0V9h4v3M3 18v2m18-2v2" /></svg><span>{listing.property.bedrooms} {listing.property.bedrooms === 1 ? 'bedroom' : 'bedrooms'}</span></li>}
+    {!isLand && listing.property.bathrooms != null && <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M3 11h18v3a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-3Zm3 0V5a2 2 0 0 1 4 0M7 19l-1 2m11-2 1 2" /></svg><span>{listing.property.bathrooms} {listing.property.bathrooms === 1 ? 'bathroom' : 'bathrooms'}</span></li>}
     {listing.property.size_sqm != null && <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" /></svg><span>{listing.property.size_sqm} m²</span></li>}
   </ul>;
 }
@@ -214,7 +216,7 @@ export default function PublicListingDetailPage({ params }: { params: Promise<{ 
           <section className="detailSection detailDescriptionSection"><h2>About this listing</h2><p className="detailDescription">{listing.description}</p></section>
           <section className="detailSection detailPropertySection"><h2>Property details</h2><Facts className="detailPropertyFacts" facts={[
             { label: 'Property type', value: propertyTypeLabel(listing.property.property_type) },
-            { label: 'Furnishing', value: listing.property.furnishing ? listing.property.furnishing.toLowerCase().replaceAll('_', ' ').replace(/^./, character => character.toUpperCase()) : notSpecified },
+            { label: 'Furnishing', value: listing.property.property_type !== 'LAND' && listing.property.furnishing ? listing.property.furnishing.toLowerCase().replaceAll('_', ' ').replace(/^./, character => character.toUpperCase()) : notSpecified },
           ]} /></section>
           <section className="detailSection detailOfferingSection"><h2>{listing.purpose === 'RENT' ? 'Rental terms' : listing.purpose === 'SHORT_LET' ? 'Stay details' : 'Offering details'}</h2>{terms.some(fact => fact.value !== notSpecified) && <Facts className="detailTerms" facts={terms} />}{unspecifiedTerms.length > 0 && <p className="detailNote">Confirm {unspecifiedTerms.join(', ')} with the provider.</p>}{listing.purpose === 'SHORT_LET' && <p className="detailNote">Availability is informational. Contact the provider to discuss your stay.</p>}
             <div className="detailAvailability"><h3>Availability</h3><Facts facts={[

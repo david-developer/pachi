@@ -83,6 +83,13 @@
 }
 
 /* Mobile composes image, text and search in one grid; the search stays in flow. */
+.premiumHomePage.lovableHomePage .homeBudgetError { grid-column: 1 / -1; margin: 0; color: var(--p-error); font-size: 12px; line-height: 1.5; }
+@media (min-width: 600px) {
+  .premiumHomePage.lovableHomePage .homeSecondaryActive { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end; }
+  .premiumHomePage.lovableHomePage .homeSecondaryActive :is(label, input, select) { min-width: 0; }
+  .premiumHomePage.lovableHomePage .homeSearchFields:has(.homeSecondaryActive) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .premiumHomePage.lovableHomePage .homeSecondaryActive ~ .homeSearchSubmit { grid-column: 1 / -1; justify-self: end; }
+}
 @media (max-width: 599px) {
   .premiumHomePage .homeDesktopOnly { display: none; }
   .premiumHomePage .homeMobileOnly { display: inline; }
@@ -118,7 +125,7 @@
   .premiumHomePage.lovableHomePage .homeSecondaryFilters small { font-size: 9px; font-weight: 400; }
   .premiumHomePage.lovableHomePage .homeSearchSubmit { min-height: 50px; padding: 12px 16px; font-size: 14px; }
   .premiumHomePage.lovableHomePage .homeSearchSubmit > span:last-child { margin-left: auto; }
-  .premiumHomePage.lovableHomePage .homeBudgetError { margin: 0; color: var(--p-error); font-size: 12px; line-height: 1.5; }
+  .premiumHomePage.lovableHomePage .homePlotSize { grid-column: 1 / -1; }
   .premiumHomePage.lovableHomePage .homeSearchHint { grid-column: 1; grid-row: 3; justify-content: center; margin: 4px 18px 0; font-size: 11px; }
   .premiumHomePage.lovableHomePage .homeSearchHint > .homeDesktopOnly { display: none; }
   .premiumHomePage.lovableHomePage .homeSearchHint a.homeMobileOnly { display: inline-flex; justify-content: center; min-height: 44px; }

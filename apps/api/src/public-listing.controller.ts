@@ -21,6 +21,10 @@ export class PublicListingController {
       if (query.city !== undefined) filters.city = query.city;
       if (query.neighborhood !== undefined) filters.neighborhood = query.neighborhood;
       if (query.property_type !== undefined) filters.propertyType = query.property_type;
+      if (query.min_size_sqm !== undefined) {
+        if (typeof query.min_size_sqm !== 'string' || query.property_type !== 'LAND') throw new BadRequestException();
+        filters.minSizeSqm = query.min_size_sqm;
+      }
       const numeric = [['minPrice', query.min_price], ['maxPrice', query.max_price], ['minBedrooms', query.min_bedrooms], ['minBathrooms', query.min_bathrooms], ['limit', query.limit]] as const;
       for (const [key, value] of numeric) { const parsed = numberQuery(value); if (parsed !== undefined) filters[key] = parsed; }
       if (query.furnishing !== undefined) filters.furnishing = query.furnishing;
@@ -51,7 +55,10 @@ export class PublicListingController {
 
   private error(error: unknown, isSearch: boolean): Error {
     if (error instanceof IdentityError) {
-      if (error.code === 'PUBLIC_FILTER_INVALID' || error.code === 'PUBLIC_CURSOR_INVALID') return new BadRequestException('Listing filters are invalid');
+      if (isSearch && error.code === 'PUBLIC_CURSOR_INVALID') {
+        return new BadRequestException({ statusCode: 400, code: 'PUBLIC_CURSOR_INVALID', message: 'Listing cursor is invalid' });
+      }
+      if (error.code === 'PUBLIC_FILTER_INVALID') return new BadRequestException('Listing filters are invalid');
       if (error.code === 'PUBLIC_LISTING_NOT_FOUND') return new NotFoundException('Listing is not available');
     }
     return isSearch ? new BadRequestException('Listing search is unavailable') : new NotFoundException('Listing is not available');

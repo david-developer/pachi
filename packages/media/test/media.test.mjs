@@ -10,8 +10,19 @@ import { ClamAvScanner, LocalPrivateMediaStorage, MAX_IMAGE_PIXELS, MAX_ORIGINAL
 void test('re-encodes, strips metadata, bounds variants, and preserves the private source separately', async () => {
   const root = await mkdtemp(join(tmpdir(), 'pachi-media-unit-'));
   try {
-    const source = await sharp({ create: { width: 960, height: 640, channels: 3, background: { r: 22, g: 90, b: 70 } } }).jpeg().withMetadata({ orientation: 6, exif: { IFD0: { Artist: 'Synthetic private fixture' }, GPS: { GPSLatitude: '1,2,3', GPSLongitude: '4,5,6' } } }).toBuffer();
-    assert.ok((await sharp(source).metadata()).exif);
+    const source = await sharp({ create: { width: 960, height: 640, channels: 3, background: { r: 22, g: 90, b: 70 } } }).jpeg().withMetadata({
+      orientation: 6,
+      exif: {
+        IFD0: { Artist: 'Synthetic private fixture' },
+        IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '1/1 2/1 3/1', GPSLongitudeRef: 'E', GPSLongitude: '4/1 5/1 6/1' },
+      },
+    }).toBuffer();
+    const { exif, orientation } = await sharp(source).metadata();
+    assert.equal(orientation, 6);
+    assert.ok(exif?.includes('Synthetic private fixture'));
+    // EXIF GPSInfo tag 0x8825, LONG, one offset. Accept both TIFF byte orders.
+    assert.ok(exif.includes(Buffer.from('2588040001000000', 'hex'))
+      || exif.includes(Buffer.from('8825000400000001', 'hex')));
     assert.equal(sniffListingImage(source)?.mime, 'image/jpeg');
     const result = await processListingImage(source, { scan: async () => 'CLEAN' });
     assert.deepEqual([...result.variants.keys()], [320, 640, 1280, 1920]);

@@ -46,6 +46,29 @@ void integration('anonymous public search, detail and guarded media use safe vis
     const address = app.getHttpServer().address();
     const base = `http://127.0.0.1:${address.port}/v1/public/listings`;
     for (const query of ['property_type=VILLA', 'city=%20%20', `city=${'x'.repeat(121)}`, 'available_from=2026-02-30', 'limit=21', 'cursor=not-a-cursor']) assert.equal((await fetch(`${base}?${query}`)).status,400,query);
+    const legacy = Buffer.from(JSON.stringify({
+      sort: 'newest', id: draft.id, value: '2026-10-01T12:00:00.123Z',
+      signature: JSON.stringify({ limit: 12, sort: 'newest' }),
+    })).toString('base64url');
+    const invalidCursor = await fetch(`${base}?cursor=${legacy}`);
+    assert.equal(invalidCursor.status, 400);
+    assert.deepEqual(await invalidCursor.json(), { statusCode: 400, code: 'PUBLIC_CURSOR_INVALID', message: 'Listing cursor is invalid' });
+    for (const query of ['available_from=2026-02-30&cursor=bad', 'limit=bad']) {
+      const response = await fetch(`${base}?${query}`);
+      assert.equal(response.status, 400);
+      const body = await response.json();
+      assert.ok(body && typeof body === 'object' && !('code' in body));
+    }
+    const land = `${base}?property_type=LAND&min_size_sqm=`;
+    for (const value of ['', '0', '0.00', '-1', 'NaN', 'Infinity', '1e4', '001', '1.', '.5', '725,5', '725.501', '1000000000000', '%201', '1&min_size_sqm=2', '1&property_type=HOUSE']) {
+      assert.equal((await fetch(land + value)).status, 400, value);
+    }
+    for (const query of ['min_size_sqm=5', 'property_type=HOUSE&min_size_sqm=5']) {
+      assert.equal((await fetch(`${base}?${query}`)).status, 400);
+    }
+    const plots = await fetch(land + '725.50');
+    assert.equal(plots.status, 200);
+    assert.deepEqual((await plots.json() as { items: unknown[] }).items, []);
     const search = await fetch(`${base}?purpose=RENT&region=Littoral&min_price=100000`);
     assert.equal(search.status,200);
     const searchBody = await search.json() as { items: Array<{id:string;location:{city:string;neighborhood?:string};media:Array<{id:string}>}> };
@@ -56,10 +79,16 @@ void integration('anonymous public search, detail and guarded media use safe vis
     for (const forbidden of ['provider_account_id','provider_profile_id','provider_property_relationship_id','phone_number','email','verification_case_id','authority_risk_case_id','authority_risk_evaluation_id','staff_user_id','audit_events','storage_reference','landmark','coordinates','private_address']) assert.equal(serializedSearch.includes(forbidden),false,forbidden);
     const detail = await fetch(`${base}/${draft.id}`);
     assert.equal(detail.status,200);
-    const detailBody = await detail.json() as {id:string;location:{neighborhood?:string};media:Array<{id:string}>};
+    const detailBody = await detail.json() as {id:string;location:{neighborhood?:string};media:Array<{id:string}>;provider:{display_name:string;identity_verified:boolean;authority_declared:boolean};last_confirmed_at:string};
     assert.equal(detailBody.id,draft.id);
     assert.equal(detailBody.location.neighborhood,'Akwa');
+    assert.equal(detail.headers.get('cache-control'),'no-store');
+    assert.deepEqual(detailBody.provider,{display_name:'HTTP public owner',identity_verified:true,authority_declared:true});
+    assert.ok(Number.isFinite(Date.parse(detailBody.last_confirmed_at)));
+    assert.equal(Object.hasOwn(searchBody.items[0]!, 'provider'),false);
+    assert.equal(Object.hasOwn(searchBody.items[0]!, 'last_confirmed_at'),false);
     const serializedDetail = JSON.stringify(detailBody);
+    assert.equal(serializedDetail.includes('authority_verified'),false);
     for (const forbidden of ['provider_account_id','provider_profile_id','provider_property_relationship_id','phone_number','email','verification_case_id','authority_risk_case_id','authority_risk_evaluation_id','staff_user_id','audit_events','storage_reference','landmark','coordinates','private_address']) assert.equal(serializedDetail.includes(forbidden),false,forbidden);
     const mediaResponse = await fetch(`${base}/${draft.id}/media/${media[0]!.id}/variants/640`);
     assert.equal(mediaResponse.status,200);

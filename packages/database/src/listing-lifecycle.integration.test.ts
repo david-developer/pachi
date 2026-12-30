@@ -209,6 +209,70 @@ for (const denial of [
     }
   });
 void integration(
+  "G3-E revoked identity source blocks publication, reminders and new inquiries",
+  async (t) => {
+    const f = await fixture();
+    try {
+      assert.equal(f.state.visible, true);
+      // The claim itself still looks current. Only its source case changed.
+      await f.client`UPDATE verification_cases SET state='REVOKED' WHERE applicant_user_id=${f.providerUserId}`;
+      await t.test("provider visibility reports identity loss", async () => {
+        const state = await f.store.read(f.actor, f.listingId);
+        assert.equal(state.visible, false);
+        assert.equal(state.eligibility_reason, "IDENTITY_NOT_CURRENT");
+      });
+      await t.test("no freshness reminder is eligible", async () => {
+        assert.deepEqual(await f.store.prepareRemindersOnce(), {
+          eligible: 0,
+          skipped: 4,
+        });
+      });
+      await t.test("new inquiry cannot target the listing", async () => {
+        await assert.rejects(
+          new InteractionStore(f.client, true).createOrReuseInquiry(
+            f.seekerId,
+            f.listingId,
+            randomUUID(),
+          ),
+          { code: "PUBLIC_LISTING_NOT_FOUND" },
+        );
+      });
+      await t.test("withdrawal still works but restoration fails", async () => {
+        const withdrawn = await f.store.execute(f.actor, f.listingId, {
+          ...f.command(),
+          operation: "MARKET",
+          marketStatus: "TEMPORARILY_UNAVAILABLE",
+        });
+        await assert.rejects(
+          f.store.execute(f.actor, f.listingId, {
+            ...f.command(withdrawn),
+            operation: "MARKET",
+            marketStatus: "AVAILABLE",
+          }),
+          { code: "PUBLICATION_REQUIREMENTS_BLOCKED" },
+        );
+        assert.deepEqual(await f.store.read(f.actor, f.listingId), withdrawn);
+      });
+      await t.test("expired listing cannot republish on renewal", async () => {
+        await f.client`UPDATE listings SET last_confirmed_at=statement_timestamp()-interval '31 days',expires_at=statement_timestamp()-interval '1 day' WHERE id=${f.otherListingId}`;
+        assert.equal(await f.store.expireOnce(), 1);
+        const expired = await f.store.read(f.actor, f.otherListingId);
+        assert.equal(expired.publication_status, "EXPIRED");
+        await assert.rejects(
+          f.store.execute(f.actor, f.otherListingId, {
+            ...f.command(expired),
+            operation: "FRESHNESS",
+          }),
+          { code: "PUBLICATION_REQUIREMENTS_BLOCKED" },
+        );
+        assert.deepEqual(await f.store.read(f.actor, f.otherListingId), expired);
+      });
+    } finally {
+      await f.close();
+    }
+  },
+);
+void integration(
   "G3-E expiry denies public reads before materialization, unchanged renewal explicitly republishes and analytics deduplicate",
   async () => {
     const f = await fixture();

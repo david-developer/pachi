@@ -260,6 +260,14 @@ paths:
         - { name: max_price, in: query, schema: { type: integer, minimum: 0 } }
         - { name: min_bedrooms, in: query, schema: { type: integer, minimum: 0 } }
         - { name: min_bathrooms, in: query, schema: { type: integer, minimum: 0 } }
+        - name: min_size_sqm
+          in: query
+          description: Inclusive minimum plot size in m². Requires property_type=LAND. Supply once, from 0.01 to 999999999999.99, without grouping or leading zeros. Excludes unknown areas.
+          schema:
+            type: string
+            maxLength: 15
+            pattern: '^(?:[1-9][0-9]{0,11}(?:\.[0-9]{1,2})?|0\.(?:[1-9][0-9]?|0[1-9]))$'
+          example: '725.5'
         - { name: furnishing, in: query, schema: { type: string, enum: [FURNISHED, UNFURNISHED, PARTLY_FURNISHED] } }
         - { name: available_from, in: query, schema: { type: string, format: date } }
         - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc], default: newest } }
@@ -267,7 +275,14 @@ paths:
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200': { description: Public listing results, content: { application/json: { schema: { $ref: '#/components/schemas/PublicListingSearchResponse' } } } }
-        '400': { description: Invalid public listing filters }
+        '400':
+          description: Invalid public listing filters or cursor. Only PUBLIC_CURSOR_INVALID permits restarting at page one with the same applied filters and sort.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, enum: [PUBLIC_CURSOR_INVALID] }
   /v1/public/listings/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -1220,6 +1235,15 @@ components:
         id: { type: string, format: uuid }
         is_cover: { type: boolean }
         widths: { type: array, items: { type: integer, enum: [320, 640, 1280, 1920] } }
+    PublicListingProvider:
+      type: object
+      additionalProperties: false
+      required: [display_name, identity_verified, authority_declared]
+      description: Current public listing-detail context. A declaration does not verify property authority or ownership.
+      properties:
+        display_name: { type: string, minLength: 2, maxLength: 120 }
+        identity_verified: { type: boolean }
+        authority_declared: { type: boolean }
     PublicListing:
       type: object
       required: [id, purpose, title, description, price, terms, property, location, market_status, available_from, expires_at, media]
@@ -1271,6 +1295,8 @@ components:
         available_from: { type: [string, 'null'], format: date }
         expires_at: { type: string, format: date-time }
         media: { type: array, items: { $ref: '#/components/schemas/PublicListingMedia' } }
+        provider: { $ref: '#/components/schemas/PublicListingProvider', description: Optional detail-only context; omitted from search results. }
+        last_confirmed_at: { type: [string, 'null'], format: date-time, description: Optional detail-only server confirmation timestamp. }
     PublicListingSearchResponse:
       type: object
       required: [items, filters, next_cursor, has_more]

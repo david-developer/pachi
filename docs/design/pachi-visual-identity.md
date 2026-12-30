@@ -1,6 +1,6 @@
 # Pachi — Visual identity and marketplace UI direction
 
-**Status:** owner-selected logo references and locked palette; vector implementation awaits final visual approval. Lovable-guided page composition is retained. **Product:** Pachi, a Cameroon housing marketplace for seekers and property providers. **Scope:** web first; principles also guide a later native Android/iOS design system. **Baseline:** G3-I1 PR #51 remains a draft and should not merge merely because CI passes.
+**Current direction** — The owner selected the [Pachi design standard](#11-pachi-design-standard) on 2026-12-21. Apply it to current and future design work. Keep existing safeguards and review the rendered implementation separately. Earlier layout and surface choices remain historical references where they differ from section 11.
 
 ## 1. The design thesis
 
@@ -24,9 +24,9 @@ Reconstruct flat vector geometry only. Paper texture, relief, bevels, cast shado
 
 Production SVGs are transparent paths, except the standalone app-icon tile. Light channels are negative space, appearing ivory on the primary ivory surface and forest on the reversed forest surface. No embedded bitmap, runtime font dependency, filters or presentation textures. Old `assets/*-concept.svg` and `pachi-brand-exploration.png` are historical explorations, not current logo authorities.
 
-## 3. Locked brand palette and supporting tokens
+## 3. Brand colors and legacy interface tokens
 
-These four colors are authoritative, not proposals:
+Preserve these brand values for the existing artwork. Section 11 assigns interface roles for current and future design work. The table below documents the earlier mappings.
 
 | Token | Hex | Use |
 |---|---|---|
@@ -45,11 +45,11 @@ Forest/ivory contrast is 11.53:1. Muted text has 6.06:1 on ivory and 4.75:1 on s
 
 **Type:** preserve locally bundled Manrope headings/numbers and DM Sans body/controls, robust fallbacks and French diacritics. Logo lettering is vector geometry from the supplied references, not these fonts.
 
-**Existing layout scale retained:** 4/8 px rhythm, 1320 px container, current desktop/mobile gutters, card/control geometry, responsive breakpoints and reduced motion. This branding correction does not reopen the Lovable-guided structural redesign.
+**Existing layout scale retained:** 4/8 px rhythm, 1320 px container, current desktop/mobile gutters, card/control geometry, responsive breakpoints and reduced motion. For new layout work, apply section 11.
 
 ## 4. Information architecture and page compositions
 
-### Homepage: make discovery the hero
+### Earlier G3-I1 web homepage composition
 
 - Full-width photographic/editorial hero with asymmetric two-column composition. The image must be derived from a **real publishable listing's authorized media**; if inventory/media is empty, use an elegant typography/architectural pattern fallback—never a decorative stock listing masquerading as inventory.
 - Left: brand proposition, direct supporting copy, tight Rent / Buy / Short let segmentation and focused location search. Right: immersive real photography or fallback. Search should be usable quickly without scrolling on 768–1440 px where feasible.
@@ -83,9 +83,9 @@ Forest/ivory contrast is 11.53:1. Muted text has 6.06:1 on ivory and 4.75:1 on s
 - Use actual Cameroon place names only within supported launch region/filter rules. Label TEST fixtures; never ship them as inventory.
 - Preserve user flows: PKCE/session/logout, phone gate, CSRF, idempotency, blocks, listing visibility, review suppression, safe media proxy, private address, provider authority.
 - Price display in XAF: formatting must respect actual amounts, pricing period, deposit/advance semantics and backend contract; do not silently alter pricing units.
-- Start English; ensure layout supports future French text expansion (30% longer controls), accents and translated legal notices. Do not claim French localization exists.
+- Review both English and French on localized surfaces, including long labels, accents, XAF amounts and legal notices. Report any untranslated surface accurately.
 
-## 6. What failed in G3-I1 screenshots—and how to improve it
+## 6. Historical G3-I1 screenshot feedback
 
 The owner rejected the first rendering, despite passing CI:
 
@@ -102,9 +102,9 @@ Before announcing success, inspect **rendered actual screenshots** at 390, 768 a
 
 For each route measure: **brand distinctiveness, visual hierarchy, photography, information density, trust clarity, and mobile polish** (1–5 each). Target **at least 4/5 in every category**, with no accessibility or behavioral regression. Ratings are editorial judgment, not a substitute for actual screenshots or user approval. Capture paired before/after screenshots to support review and call out unresolved tradeoffs plainly.
 
-Any critical failure—privacy leakage, nonfunctional CTA, broken navigation, clipped content, overlapping controls, mobile horizontal scroll, inaccessible search, low-contrast text, false trust claim, or manipulated price—**blocks acceptance regardless of visual score**.
+Any critical failure—privacy leakage, nonfunctional CTA, broken navigation, clipped content, overlapping controls, unintended page-level horizontal scroll, inaccessible search, low-contrast text, false trust claim, or manipulated price—**blocks acceptance regardless of visual score**.
 
-**Owner visual approval is required before PR #51 can merge.** A passing CI report alone does not constitute design approval.
+**Owner visual review remains required for each implementation.** The chosen design direction and a passing CI report do not approve a build.
 
 ## 8. References and skill use
 
@@ -121,12 +121,62 @@ The following flat vector reconstructions implement the selected JPEG references
 
 Manrope and DM Sans are self-hosted using local variable fonts. Their unmodified sources, immutable upstream revision, hashes and SIL Open Font Licenses are recorded in `apps/web/app/fonts/`. The old concept assets remain historical and unchanged; they are not the selected logo references. Do not declare the vector implementation final until the actual supplied-JPEG comparisons and interface captures are visually approved.
 
-## 10. Lovable-guided structural refinement proposal
+## 10. Historical G3-I1 web detail reference
 
-The owner's supplied Lovable listing-detail screenshots are now the primary visual reference for G3-I1 composition. This does not approve the existing implementation or fictional prototype content. The six references and their supplied DESIGN-BRIEF remain local evidence outside Git. Compare them against the latest prior G3-I1 candidate (`4813fd8`) and each new actual render, rather than the original rejected baseline.
+The owner's supplied Lovable listing-detail screenshots informed the G3-I1 web detail composition. Section 11 guides current and future visual work. This does not approve the existing implementation or fictional prototype content. The six references and their supplied DESIGN-BRIEF remain local evidence outside Git. Compare them against the latest prior G3-I1 candidate (`4813fd8`) and each new actual render, rather than the original rejected baseline.
 
 Lead detail with a responsive photographic mosaic, then a tightly grouped property title, coarse location and essential facts alongside the price/contact panel. Show only distinct media identities belonging to that listing, degrade deliberately with fewer images, and provide a working accessible full-gallery interaction. Keep the mobile photo and property/inquiry hierarchy prominent. Present description, supplied specifications, rental terms and published reputation with a compact reading rhythm. Cards should form cohesive photo-led comparison surfaces; homepage featured media, real listing title/price and functional search should read as one discovery composition.
 
-The current PublicListing projection supplies no provider identity/avatar, verification/authority badges, amenities, saved-state, recommendation ranking or confirmation timestamp. Their absence must not be filled with prototype facts or inert controls. Preserve existing account eligibility/contact, media delivery, block, private-location and review boundaries. Report element-by-element matches and remaining differences for all six references; numeric rubric scores alone are insufficient.
+Public detail now supplies a bounded provider display name, current identity verification, current authority declaration and actual confirmation timestamp. Initials may represent that public name; a declaration must not appear as verified property authority. Amenities, saved-state and recommendation ranking remain absent. Missing fields must not be filled with prototype facts or inert controls. Native contact hands off explicitly to the configured authenticated web flow. Preserve account eligibility/contact, media delivery, block, private-location and review boundaries. Report element-by-element matches and remaining differences for all six references; numeric rubric scores alone are insufficient.
 
-The earlier concept-derived runtime SVGs are superseded for branding by the three exact owner-selected JPEGs and locked palette in sections 2–3. The latest Lovable-guided layout remains unchanged. Compare actual supplied JPEGs against the reconstructed wordmark at equivalent scale, the standalone icon at 16/32/48/160 px, and the reversed asset on forest. Retain desktop/tablet/mobile interface evidence and run focused visual checks plus normal exact-head CI. Reference JPEGs/archives remain ignored, and PR #51 remains draft and unmerged pending final owner visual approval.
+The earlier concept-derived runtime SVGs are superseded for branding by the three exact owner-selected JPEGs and locked palette in sections 2–3. Retain the useful detail structure and apply section 11 to new work. Compare actual supplied JPEGs against the reconstructed wordmark at equivalent scale, the standalone icon at 16/32/48/160 px, and the reversed asset on forest. Retain desktop/tablet/mobile interface evidence and run focused visual checks plus normal exact-head CI. Reference JPEGs/archives remain ignored, and PR #51 remains draft and unmerged pending final owner visual approval.
+
+## 11. Pachi design standard
+
+The owner selected the Pachi Mobile Discovery design on 2026-12-21 for Pachi's current and future designs. Follow this section for the visual direction of each new screen or redesign, including Expo and web. It takes precedence over conflicting color assignments, hero layouts and phone density rules in earlier sections. Keep the established PACHI artwork, product requirements, safety rules and review gates. Redesign only the surfaces covered by the active task.
+
+### What makes a screen feel like Pachi
+
+Show the content that helps a person decide what to do next. On discovery, it is the property and its cost. On an inquiry, it is the property context, the message and the safe next step. On a provider screen, it is the listing status and what needs attention. Use alignment and space to distinguish groups. Reserve cards, borders, badges and shadows for a specific interaction or useful distinction.
+
+| Role | Default | Use |
+| --- | --- | --- |
+| Canvas and content | `#FFFFFF` | White background with open spacing |
+| Primary ink | `#222321` | Titles, labels and primary information |
+| Secondary ink | `#60635F` | Metadata and complete price terms |
+| Quiet surface | `#F5F5F3` | Secondary controls and media fallback |
+| Selected surface | `#E1E3DF` | Selected choices with stronger text and semantic state |
+| Divider | `#E6E6E3` | Decorative separation only |
+| Field boundary | `#858982` | Boundary against white, with stronger focus treatment |
+| Forest | `#0E3B2E` | Wordmark, primary action, focus and active navigation |
+| Copper | `#C47F56` | Existing architectural detail inside the mark |
+
+Keep the logo artwork unchanged. Let the photography supply most of the color. Retain semantic feedback colors and accessible focus rings. Ivory and sage stay available for existing brand assets and legacy surfaces. Migrate a shared token only after checking all affected screens. Maintain at least 4.5 to 1 for regular text and 3 to 1 for essential control boundaries and indicators. Never rely on color alone.
+
+Use the bundled Manrope for headings and DM Sans for controls and supporting text. Start phone section headings at 18–19, titles at 14 and amounts with their periods at 13 logical units. Preserve scaling, French accents, legible wrapping and a minimum 44 × 44 touch area. Use a 4-unit rhythm and 16–20 phone gutters.
+
+### How the design adapts
+
+| Surface | Primary content | Interaction |
+| --- | --- | --- |
+| Phone Home | Properties by public city and full XAF terms | Compact search, purpose choices, scrolling city rows |
+| Results | Comparable property photos, prices and useful facts | Visible applied criteria, accessible filters, real sort and pagination |
+| Property details | Gallery, complete price, fees, terms and public provider information | Reachable safe inquiry, reporting and gallery controls |
+| Inquiries and messages | Property context, conversation and status | Clear actions, eligibility and error recovery |
+| Account and provider workflows | Task, current state and next step | Labeled fields, inline errors and explicit confirmation |
+| Wider layouts | The same information hierarchy with more context visible | Add columns or inline filtering when useful, preserve keyboard navigation |
+
+These examples guide future work when the feature is in scope. They create no new routes or capabilities. Keep useful page structure on existing routes and leave unrelated surfaces alone.
+
+### Reference for mobile discovery
+
+The reference is the interactive Pachi Mobile Discovery design selected by the owner. Use the proposed screen in the comparison. The older screen on the left and the external inspiration are historical context. Keep private review material and fixtures outside production bundles and tracked assets. The measurements below are sufficient if the private prototype is unavailable.
+
+- Start with a compact existing logo, a single white search control about 52–54 high and a purpose row. Use All, Rent, Buy and Short let with localized labels. Start fresh browsing on All by omitting the purpose parameter. Respect explicit deep links and previously applied filters.
+- Open the Pachi search sheet in one tap. Keep purpose, city or municipality, property type and maximum XAF budget. Preserve validation, cancel, focus return, keyboard access and the existing results route.
+- Use one heading per populated public city. Show two complete properties when space allows, with 10–12 between images, rounded corners of 16–18 and a near-square crop. Reveal the edge of a third only when one exists. A single listing may span the row.
+- Group by the public city returned by the service. Preserve service order within a group, never pad a sparse group, and never replace a missing photo with a photo of another property. Keep the city link and access to all results. Avoid unsupported rankings, hearts, ratings and badges.
+- Keep the full localized amount, XAF and the actual month, night or total together. Preserve long labels and periods. Keep real destinations only. The reference uses Discover, All listings and a language action in the bottom bar.
+- At 390 × 844 with default text, the prototype starts its first listing row at roughly 218 and shows four complete homes with prices in both languages. Compare using equivalent data, viewport and scroll position. Respect safe areas, text scaling and sparse inventory above pixel targets.
+
+The [Pachi UI skill](../../.agents/skills/pachi-premium-ui/SKILL.md) describes implementation and review. Approval covers the direction. Present the implemented screens separately for owner review.
