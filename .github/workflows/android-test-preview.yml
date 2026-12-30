@@ -206,11 +206,113 @@ jobs:
           Path("/tmp/pachi-network.txt").write_text(f"Manifest reference: {ids[0]}; resource: {match.group(2)}; file: {path}\n"+output)
           print(f"Verified signed APK network configuration: {ids[0]} {path}")
           PY_RESOURCE
-          unzip -p "$apk" assets/index.android.bundle > /tmp/pachi-test-bundle
-          test -s /tmp/pachi-test-bundle
-          grep -aFq 'http://127.0.0.1:8086/v1' /tmp/pachi-test-bundle
-          grep -aFq 'synthetic-test' /tmp/pachi-test-bundle
-          if grep -aFq 'https://pachi-web.example.test' /tmp/pachi-test-bundle; then exit 1; fi
+          echo 'Checking unique packaged JavaScript/Hermes bundle'
+          python3 - "$apk" <<'PY_BUNDLE'
+          import sys, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              member="assets/index.android.bundle"
+              assert z.namelist().count(member)==1,"Expected exactly one packaged application JS bundle"
+              bundle=z.read(member)
+              assert bundle,"Empty packaged application JS bundle"
+              Path("/tmp/pachi-test-bundle").write_bytes(bundle)
+          PY_BUNDLE
+          echo 'Checking exact loopback API literal in packaged bundle'
+          grep -aFq 'http://127.0.0.1:8086/v1' /tmp/pachi-test-bundle || { echo 'Missing expected loopback API URL'; exit 1; }
+          echo 'Checking forbidden web example origin is absent'
+          if grep -aFq 'https://pachi-web.example.test' /tmp/pachi-test-bundle; then echo 'Forbidden example web origin embedded'; exit 1; fi
+          echo 'Checking packaged HBC is identical to actual Gradle bundle output'
+          cmp /tmp/pachi-test-bundle apps/mobile/android/app/build/generated/assets/react/release/index.android.bundle
+          # The compiler optimizes the TEST comparison into a boolean. Verify semantic dataflow,
+          # not a literal that no longer exists in optimized HBC.
+          echo 'Disassembling exact packaged HBC with pinned RN Hermes compiler'
+          hermes_package="$(node -p 'require.resolve("hermes-compiler/package.json", {paths:[require("path").dirname(require.resolve("react-native/package.json",{paths:["./apps/mobile"]}))]})')"
+          test "$(node -p 'require(process.argv[1]).version' "$hermes_package")" = 0.14.0
+          hermes="$(dirname "$hermes_package")/hermesc/linux64-bin/hermesc"
+          test -x "$hermes"
+          "$hermes" -version | tee /tmp/pachi-hermes-version.txt
+          grep -F 'HBC bytecode version: 96' /tmp/pachi-hermes-version.txt
+          "$hermes" -dump-bytecode -pretty=false /tmp/pachi-test-bundle > /tmp/pachi-test-bundle.disasm
+          echo 'Checking the compiled MarketplaceProvider module and actual TEST config'
+          python3 - /tmp/pachi-test-bundle.disasm <<'PY_HBC' | tee /tmp/pachi-hbc-verified.txt
+          import re, sys
+          from pathlib import Path
+          text=Path(sys.argv[1]).read_text()
+          assert re.search(r"(?m)^  Bytecode version number: 96$",text),"Unexpected Hermes bytecode version"
+          # Numeric disassembly avoids pretty-printer truncation of URL and field names.
+          # Resolve exact global string IDs and identify one Metro module by its two exported closures.
+          strings={}
+          for m in re.finditer(r"(?m)^[si](\d+)\[[^\n]*?\](?: #[0-9A-Fa-f]+)?: ([^\n]*)$",text):
+              index=int(m.group(1)); assert index not in strings,"Duplicate HBC string index"
+              strings[index]=m.group(2)
+          names=("MarketplaceProvider","useMarketplace","createMarketplaceClient","client","configured","isTestPreview","webOrigin","createContext","http://127.0.0.1:8086/v1","")
+          ids={}
+          for name in names:
+              matches=[i for i,v in strings.items() if v==name]
+              assert len(matches)==1,f"Missing or ambiguous HBC string: {name!r}"
+              ids[name]=matches[0]
+          functions=re.split(r"(?m)^(?:NC)?Function<[^\n]*?\):\s*\n",text)
+          candidates=[]
+          for fn in functions[1:]:
+              instructions=[]
+              for line in fn.splitlines():
+                  m=re.fullmatch(r"\[@ \d+\] (\w+)(?: (.*))?",line)
+                  if not m: continue
+                  operands=re.findall(r"(-?\d+)<(\w+)>",m.group(2) or "")
+                  instructions.append((m.group(1),[(int(num),typ) for num,typ in operands]))
+              exports=[a[-1][0] for op,a in instructions if op.startswith("PutById") and len(a)==4]
+              if ids["MarketplaceProvider"] in exports and ids["useMarketplace"] in exports:
+                  candidates.append(instructions)
+          assert len(candidates)==1,"Expected exactly one compiled MarketplaceProvider/useMarketplace module"
+          instructions=candidates[0]
+          # The exact tracked API module is a straight-line initialization function.
+          # Symbolically track registers and object identities; any unexpected instruction fails closed.
+          regs={}; objs={}; calls=[]; exports={}
+          def val(r): return regs.get(r,("unknown",r))
+          def k(index): return strings.get(index,("unknown-key",index))
+          for op,args in instructions:
+              a=[n for n,t in args]
+              assert all(t!="Reg8" or n>=0 for n,t in args),"Invalid register"
+              if op=="LoadConstTrue": regs[a[0]]=("bool",True)
+              elif op=="LoadConstFalse": regs[a[0]]=("bool",False)
+              elif op.startswith("LoadConstString"): regs[a[0]]=("str",k(a[1]))
+              elif op=="LoadConstUndefined": regs[a[0]]=("undefined",)
+              elif op=="LoadParam": regs[a[0]]=("parameter",a[1])
+              elif op=="CreateClosure": regs[a[0]]=("closure",a[-1])
+              elif op=="NewObject":
+                  obj=len(objs); objs[obj]={}; regs[a[0]]=("object",obj)
+              elif op.startswith(("GetById","TryGetById")): regs[a[0]]=("get",val(a[1]),k(a[-1]))
+              elif op.startswith("PutNewOwnById"):
+                  target=val(a[0]); assert target[0]=="object","Unexpected object-field assignment"
+                  props=objs[target[1]]; name=k(a[-1]); assert name not in props,"Duplicate object field"
+                  props[name]=val(a[1])
+              elif op.startswith("PutById"):
+                  target=val(a[0]); name=k(a[-1])
+                  if name in ("MarketplaceProvider","useMarketplace"):
+                      assert target==("parameter",6) and val(a[1])[0]=="closure" and name not in exports,"Unexpected Marketplace export"
+                      exports[name]=val(a[1])
+                  else: raise AssertionError(f"Unexpected property mutation: {name!r}")
+              elif op=="Call2":
+                  result=("call",val(a[1]),val(a[2]),val(a[3]))
+                  regs[a[0]]=result; calls.append(result)
+              elif op in ("CreateEnvironment","GetGlobalObject","LoadConstZero","LoadConstUInt8","GetByVal","Call4"):
+                  regs[a[0]]=("opaque",op)
+              elif op=="StoreToEnvironment": pass
+              elif op=="Mov": regs[a[0]]=val(a[1])
+              elif op=="Ret": pass
+              else: raise AssertionError(f"Unexpected instruction in marketplace init: {op}")
+          assert set(exports)=={"MarketplaceProvider","useMarketplace"} and len(set(exports.values()))==2,"Marketplace exports incomplete or ambiguous"
+          def named(call,name): return call[0]=="call" and call[1][0]=="get" and call[1][-1]==name
+          clients=[c for c in calls if named(c,"createMarketplaceClient")]
+          assert len(clients)==1 and clients[0][2]==("undefined",) and clients[0][3]==("str","http://127.0.0.1:8086/v1"),"Marketplace client did not receive exact loopback endpoint"
+          expected={"client":clients[0],"configured":("get",clients[0],"configured"),"isTestPreview":("bool",True),"webOrigin":("str","")}
+          matches=[i for i,props in objs.items() if props==expected]
+          assert len(matches)==1,"Marketplace configuration must be unique: TEST true, web origin empty, same loopback client"
+          contexts=[c for c in calls if named(c,"createContext")]
+          assert len(contexts)==1 and contexts[0][2]==("undefined",) and contexts[0][3]==("object",matches[0]),"React context did not receive verified marketplace configuration"
+          print("PASS: packaged MarketplaceProvider exports, actual loopback client, TEST=true, webOrigin empty, same React context")
+          PY_HBC
+          echo 'Preparing verified APK and read-only fixture archive'
           mkdir -p preview-output/apps/mobile/scripts preview-output/apps/mobile/tests/fixtures preview-output/apps/web/tests/fixtures preview-output/fixture-host
           cp "$apk" preview-output/Pachi-TEST-x86_64.apk
           cp apps/mobile/scripts/preview-fixtures.mjs preview-output/apps/mobile/scripts/
@@ -223,8 +325,11 @@ jobs:
           printf '%s\n' '<!doctype html><html lang="en"><title>Pachi TEST fixture host</title><p>Synthetic TEST only. No real listings or accounts.</p></html>' > preview-output/fixture-host/index.html
           printf 'TEST ONLY, NOT RELEASE QUALIFIED.\nRunner: ubuntu-22.04 (%s)\nNode: 24.21.0; pnpm: 12.10.0; JDK: 17\nNDK: 27.3.13750724 (r27d, generated TEST-only override; normal RN pin 27.1.12297006 unchanged)\nCMake: 3.22.1; SDK: 36; build tools 35/36\n' "${ImageVersion:-unknown}" > preview-output/BUILD.txt
           printf 'Source commit: 10182ddcb28817a98442462a2555b96532b4dd4b\nSource tree: 7eb09a8ffb05f23e1773f1c85e447a949d4fe72f\nRun: %s\nPackage: com.pachi.app.preview\nArchitecture: x86_64 emulator\nAPI: http://127.0.0.1:8086/v1\n' "$GITHUB_RUN_ID" >> preview-output/BUILD.txt
+          cat /tmp/pachi-hbc-verified.txt >> preview-output/BUILD.txt
+          printf 'Packaged HBC SHA256: %s\n' "$(sha256sum /tmp/pachi-test-bundle | cut -d' ' -f1)" >> preview-output/BUILD.txt
           cp /tmp/pachi-badging.txt /tmp/pachi-network.txt preview-output/
           "$tools/apksigner" verify --print-certs "$apk" > preview-output/SIGNATURE.txt
+          echo 'Checking read-only synthetic fixture startup'
           PACHI_MOBILE_EXPORT_DIRECTORY="$PWD/preview-output/fixture-host" node preview-output/apps/mobile/scripts/preview-fixtures.mjs > /tmp/pachi-fixtures.log 2>&1 &
           fixture_pid=$!
           trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
@@ -236,12 +341,15 @@ jobs:
           import json
           d=json.load(open('/tmp/pachi-status.json')); assert d['read_only'] is True and d['inventory']=='SYNTHETIC TEST ONLY'
           PY
+          echo 'Checking synthetic listings'
           curl --fail --silent http://127.0.0.1:8086/v1/public/listings > /tmp/pachi-listings.json
           python3 - <<'PY'
           import json
           d=json.load(open('/tmp/pachi-listings.json')); assert d['items'] and all(i['title'].startswith('TEST') for i in d['items'])
           PY
+          echo 'Checking mutation rejected with HTTP 405'
           test "$(curl --silent -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8086/v1/public/listings)" = 405
+          echo 'Checking preinstalled emulator availability for actual native launch'
           # Optionally verify actual native launch on the disposable runner, never install a system image.
           emulator="$ANDROID_HOME/emulator/emulator"
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
@@ -280,6 +388,7 @@ jobs:
           else
             printf 'NOT RUN: preinstalled API36 x86_64 emulator image, tools or KVM access unavailable. Owner must verify on actual emulator.\n' > preview-output/RUNTIME-SMOKE.txt
           fi
+          echo 'Checking SDK receipt integrity and archive checksums'
           (cd "$ANDROID_HOME/licenses"; find . -type f -print0 | sort -z | xargs -0 sha256sum) > /tmp/licenses-final.sha256
           cmp /tmp/licenses-before.sha256 /tmp/licenses-final.sha256
           kill "$fixture_pid"
