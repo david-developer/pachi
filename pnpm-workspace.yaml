@@ -43,8 +43,9 @@ overrides:
   # Compatible logger-redaction fix; all 16 installed parent ranges verified.
   '@smithy/core@3.35.0': 3.38.1
   # Actual project-service matcher API verified; no makeRe consumer in this parent.
-  '@typescript-eslint/typescript-estree@8.44.0>minimatch': 11.0.13
-  '@expo/fingerprint@0.16.5>minimatch': 11.0.13
+  '@typescript-eslint/typescript-estree@8.44.0>minimatch': 11.0.25
+  '@expo/fingerprint@0.16.5>minimatch': 11.0.25
+  'fbjs@3.0.5>ua-parser-js': 1.0.42
   '@react-native/codegen@0.83.0>glob': 15.0.5
   '@react-native/codegen@0.83.10>glob': 15.0.5
   'react-native@0.83.0>glob': 15.0.5

@@ -83,7 +83,7 @@ export function validateMatcherGraph(lockfile, workspace) {
   const project = documents.find(d => d?.importers?.['apps/mobile']);
   if (!project?.packages || !project.snapshots) throw new Error('Matcher policy requires the complete project lockfile');
   const versions = Object.keys(project.packages).filter(k => k.startsWith('minimatch@')).sort();
-  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@11.0.13', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
+  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@11.0.25', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
     throw new Error('Matcher policy requires the exact reviewed versions');
   }
   const patchHash = '4f1b476a144bbfe760a9b2ea9b364d1b2ebf9b253943445df49bcb6444718a8e';
@@ -111,8 +111,8 @@ export function validateMatcherGraph(lockfile, workspace) {
       throw new Error('Matcher policy does not permit a direct application/importer dependency');
     }
   }
-  if (project.snapshots[expectedParent]?.dependencies?.minimatch !== '11.0.13') {
-    throw new Error('Matcher policy permits only the exact fingerprint0.16.5 to minimatch11.0.13 edge');
+  if (project.snapshots[expectedParent]?.dependencies?.minimatch !== '11.0.25') {
+    throw new Error('Matcher policy permits only the exact fingerprint0.16.5 to minimatch11.0.25 edge');
   }
   const fingerprintParents = Object.entries(project.snapshots).filter(([, snapshot]) => snapshot.dependencies?.['@expo/fingerprint']);
   if (fingerprintParents.length !== 1 || !fingerprintParents[0][0].startsWith('expo@55.0.0(')

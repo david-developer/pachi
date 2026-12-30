@@ -89,7 +89,7 @@ if (scenario) {
       const parser = require('@typescript-eslint/parser');
       const parserRequire = createRequire(require.resolve('@typescript-eslint/parser/package.json'));
       const estree = createRequire(parserRequire.resolve('@typescript-eslint/typescript-estree/package.json'));
-      assert.equal(estree('minimatch/package.json').version, '11.0.13');
+      assert.equal(estree('minimatch/package.json').version, '11.0.25');
       await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true }, include: ['src/**/*.ts'] }));
       const code = 'export const synthetic: number = 1;';
       try {
@@ -159,7 +159,7 @@ if (scenario) {
   });
   test('fingerprint preserves v10 file and directory ignores with the patched matcher', () => {
     const matcher = fingerprint('minimatch');
-    assert.equal(fingerprint('minimatch/package.json').version, '11.0.13');
+    assert.equal(fingerprint('minimatch/package.json').version, '11.0.25');
     const paths = fingerprint('./build/utils/Path.js');
     for (const [file, pattern, ignored] of [
       ['src/a.ts', '**/*.ts', true], ['src/a.js', '**/*.ts', false],

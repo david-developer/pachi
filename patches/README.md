@@ -8,7 +8,7 @@ No package version or advisory metadata is falsified.
 | Patch | Upstream source | Adaptation |
 | --- | --- | --- |
 | `@expo/config@12.0.14` and `@expo/config@55.0.21` | [Expo #52602](https://github.com/expo/expo/pull/52602), commit `1e2f968cc38fb9535017e303d675bf14bab3231f` | Complete `mergeConfig.ts` compiled with existing TypeScript 5.9.2 to CommonJS/ES2022; replace all three deepmerge call sites in each installed version, protect inherited plugin lookup and null-prototype inputs, apply all four serializer protections. |
-| `@expo/fingerprint@0.16.5` | [Expo #53091](https://github.com/expo/expo/pull/53091), commit `3262acd70f4614edf6c6a23ef7927802bf6bc172` | Backport filesystem `.gitignore` discovery and deterministic parent-first sorting; remove the only glob import. A separate local adapter in `build/utils/Path.js` preserves the tested v10 ignore cases on minimatch 11.0.13. |
+| `@expo/fingerprint@0.16.5` | [Expo #53091](https://github.com/expo/expo/pull/53091), commit `3262acd70f4614edf6c6a23ef7927802bf6bc172` | Backport filesystem `.gitignore` discovery and deterministic parent-first sorting; remove the only glob import. A separate local adapter in `build/utils/Path.js` preserves the tested v10 ignore cases on minimatch 11.0.25. |
 | `@expo/cli@55.0.11` | [Published CLI](https://registry.npmjs.org/@expo%2fcli/55.0.11) | Local change to `anyMatchAsync`. Iterate until the first result using glob 15, preserving empty results, errors and caller cancellation. |
 | `test-exclude@6.0.0` | [Published test-exclude](https://registry.npmjs.org/test-exclude/6.0.0) | Use glob's promise API and its sync method directly. |
 | `rimraf@3.0.2` | [Published rimraf](https://registry.npmjs.org/rimraf/3.0.2) | Bridge glob's promise to the original callback and retain brace detection for both methods. |
@@ -32,7 +32,7 @@ rimraf resolutions use that release with path-scurry 4.1.2. The fingerprint
 filesystem backport still removes its glob dependency entirely.
 
 The SDK 55 release still requests minimatch 10. The reviewed fingerprint,
-TypeScript-ESLint and glob paths now use [minimatch 11.0.13](https://github.com/isaacs/minimatch/tree/7bfca998227b6ccbc696d89b551777978741b72b).
+TypeScript-ESLint and glob paths now use [minimatch 11.0.25](https://github.com/isaacs/minimatch/tree/055bd26ce7b7492db6f2280928607100df60e3df).
 The local fallback runs only after an extglob misses on an empty, trailing-slash
 or dot-segment path. It uses the maintained matcher for alternatives and preserves
 ordered negation. No old regular-expression engine is retained. The removed

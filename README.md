@@ -853,7 +853,7 @@ CI runs all three as ordinary failing steps (no `continue-on-error`).
 - [pnpm audit](https://pnpm.io/cli/audit) checks production AND development
   dependencies at severity `low` and above. Registry errors fail the gate.
   There are no active exceptions. The two historical minimatch decisions expired
-  on November 20, 2026. Expo SDK 55 fingerprint now uses minimatch 11.0.13
+  on November 20, 2026. Expo SDK 55 fingerprint now uses minimatch 11.0.25
   with a [compatibility patch](patches/README.md) for ignore paths.
   Both Expo configuration packages retain the deepmerge removal backport.
   The readiness checklist retains the expired, retired and withdrawn decisions.

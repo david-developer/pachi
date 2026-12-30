@@ -74,7 +74,7 @@ for (const version of ['9.0.9', '10.2.5', '10.2.6', '11.0.7', '11.0.8', '11.0.12
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /exact reviewed versions/);
 });
 test('the reviewed matcher cannot silently disappear', () => {
-  const graph = changeGraph(value => { delete value.packages['minimatch@11.0.13']; });
+  const graph = changeGraph(value => { delete value.packages['minimatch@11.0.25']; });
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /exact reviewed versions/);
 });
 for (const kind of ['dependencies', 'optionalDependencies']) test(`an additional ${kind} parent of minimatch10.2.6 is rejected`, () => {
@@ -90,15 +90,15 @@ test('the reviewed dependency cannot silently move to another fingerprint versio
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /only the exact fingerprint0\.16\.5/);
 });
 test('the reviewed dependency cannot silently become optional', () => {
-  const graph = changeGraph(value => { delete value.snapshots[fingerprintParent].dependencies.minimatch; value.snapshots[fingerprintParent].optionalDependencies = { minimatch: '11.0.13' }; });
+  const graph = changeGraph(value => { delete value.snapshots[fingerprintParent].dependencies.minimatch; value.snapshots[fingerprintParent].optionalDependencies = { minimatch: '11.0.25' }; });
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /only the exact fingerprint0\.16\.5/);
 });
 for (const kind of ['dependencies', 'devDependencies', 'optionalDependencies']) test(`direct importer ${kind} cannot use the reviewed matcher`, () => {
-  const graph = changeGraph(value => { value.importers['apps/mobile'][kind] = { ...value.importers['apps/mobile'][kind], minimatch: { specifier: '11.0.13', version: '11.0.13' } }; });
+  const graph = changeGraph(value => { value.importers['apps/mobile'][kind] = { ...value.importers['apps/mobile'][kind], minimatch: { specifier: '11.0.25', version: '11.0.25' } }; });
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /direct application\/importer dependency/);
 });
 test('a direct importer alias cannot use the reviewed matcher', () => {
-  const graph = changeGraph(value => { value.importers['apps/mobile'].dependencies.matcher = { specifier: 'npm:minimatch@11.0.13', version: 'minimatch@11.0.13' }; });
+  const graph = changeGraph(value => { value.importers['apps/mobile'].dependencies.matcher = { specifier: 'npm:minimatch@11.0.25', version: 'minimatch@11.0.25' }; });
   assert.throws(() => check(workspace, readiness, { lockfile: graph }), /direct application\/importer dependency/);
 });
 test('fingerprint must retain the reviewed backport hash', () => {

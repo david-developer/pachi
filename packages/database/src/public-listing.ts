@@ -37,6 +37,7 @@ export type PublicListing = {
 };
 export type PublicListingSearch = { items: PublicListing[]; filters: PublicListingFilters; next_cursor: string | null; has_more: boolean };
 export type PublicMediaSource = { storageReference: string; mime: string };
+const publicSnapshot = 'isolation level repeatable read read only';
 const maxLimit = 20;
 const propertyTypes = ['HOUSE', 'APARTMENT', 'ROOM', 'LAND', 'COMMERCIAL'] as const;
 
@@ -45,16 +46,20 @@ export class PublicListingStore {
 
   public async search(input: PublicListingFilters): Promise<PublicListingSearch> {
     const filters = normalize(input);
+    const cursor = decodeCursor(filters);
+    return this.client.begin(publicSnapshot, (tx) => this.searchPage(tx, filters, cursor));
+  }
+
+  private async searchPage(tx: postgres.TransactionSql, filters: NormalizedFilters, cursor: Cursor | null): Promise<PublicListingSearch> {
     const items: PublicListing[] = [];
-    let cursor = decodeCursor(filters);
     let hasMore = false;
     let lastScanned: Candidate | undefined;
     let lastReturned: Candidate | undefined;
     while (items.length < filters.limit) {
-      const candidates = await this.candidates(filters, cursor);
+      const candidates = await this.candidates(tx, filters, cursor);
       if (!candidates.length) break;
-      const visibility = await this.visibilityReader(this.client, candidates.map((candidate) => candidate.id), { allowSyntheticVerification: this.allowSyntheticVerification });
-      const projections = await this.projections(this.client, candidates.filter((candidate) => visibility.get(candidate.id)?.visible).map((candidate) => candidate.id));
+      const visibility = await this.visibilityReader(tx, candidates.map((candidate) => candidate.id), { allowSyntheticVerification: this.allowSyntheticVerification });
+      const projections = await this.projections(tx, candidates.filter((candidate) => visibility.get(candidate.id)?.visible).map((candidate) => candidate.id));
       for (const candidate of candidates) {
         lastScanned = candidate;
         if (visibility.get(candidate.id)?.visible) {
@@ -63,7 +68,7 @@ export class PublicListingStore {
           items.push(projection);
           lastReturned = candidate;
           if (items.length === filters.limit) {
-            hasMore = await this.hasEligibleAfter(filters, candidate);
+            hasMore = await this.hasEligibleAfter(tx, filters, candidate);
             break;
           }
         }
@@ -76,18 +81,13 @@ export class PublicListingStore {
   }
 
   public async detail(listingId: string): Promise<PublicListing> {
-    return this.client.begin(async (tx) => {
+    const listing = await this.client.begin(publicSnapshot, async (tx): Promise<PublicListing> => {
       const visibility = await this.visibilityReader(tx, [listingId], { allowSyntheticVerification: this.allowSyntheticVerification });
       if (!visibility.get(listingId)?.visible) throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing is not available');
       const rows = await tx<PublicRow[]>`SELECT l.id,l.purpose,r.title,r.description,ov.currency,ov.amount_minor,ov.pricing_period,ov.negotiable,ov.deposit_amount_minor,ov.advance_months,ov.minimum_lease_months,ov.utilities_included,ov.service_charge_amount_minor,ov.weekly_amount_minor,ov.minimum_nights,ov.guest_limit,ov.check_in_time::text,ov.check_out_time::text,ov.cleaning_fee_minor, p.region,p.city,p.neighborhood,p.property_type,p.bedrooms,p.bathrooms,p.size_sqm::text,p.furnishing,l.public_location_mode,l.market_status,ov.available_from::text,l.expires_at FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.id=${listingId}`;
       const row = rows[0];
       if (!row) throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing is not available');
       const media = await tx<MediaRow[]>`SELECT lm.id,lm.is_cover,ma.derivative_manifest FROM listing_media lm JOIN media_assets ma ON ma.id=lm.media_asset_id WHERE lm.listing_id=${listingId} AND lm.removed_at IS NULL AND ma.classification='PUBLIC_MARKETPLACE' AND ma.lifecycle='READY' AND lm.review_status='APPROVED' AND EXISTS (SELECT 1 FROM listing_submissions s,jsonb_array_elements(s.media_snapshot) snap WHERE s.id=(SELECT approved_submission_id FROM listings WHERE id=${listingId}) AND snap->>'listing_media_id'=lm.id::text AND snap->>'media_asset_id'=lm.media_asset_id::text) ORDER BY lm.display_order,lm.id`;
-      // Recheck the shared publication policy, then produce the new public
-      // claims together from one final statement-time snapshot. Contact actions
-      // still reload their own authority; a display read grants no capability.
-      if (!(await this.visibilityReader(tx, [listingId], { allowSyntheticVerification: this.allowSyntheticVerification })).get(listingId)?.visible)
-        throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing is not available');
       const provider = await this.providerContext(tx, listingId);
       const displayName = provider.display_name.replace(/[\u0000-\u0020\u007f]+/g, ' ').trim();
       return {
@@ -102,9 +102,17 @@ export class PublicListingStore {
       media: media.map((item) => ({ id: item.id, is_cover: item.is_cover, widths: Object.keys(item.derivative_manifest).map(Number).filter((width) => [320, 640, 1280, 1920].includes(width)).sort((a,b) => a-b) }))
       };
     });
+
+    // Later checks can veto the response, never supply fields from another snapshot.
+    // Release each connection before the next check, including on a single-client pool.
+    const current = await this.client.begin(publicSnapshot, (tx) =>
+      this.visibilityReader(tx, [listingId], { allowSyntheticVerification: this.allowSyntheticVerification }));
+    if (!current.get(listingId)?.visible) throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing is not available');
+    await this.providerContext(this.client, listingId);
+    return listing;
   }
 
-  private async providerContext(tx: postgres.TransactionSql, listingId: string): Promise<ProviderContextRow> {
+  private async providerContext(tx: Sql, listingId: string): Promise<ProviderContextRow> {
     const context = (await tx<ProviderContextRow[]>`SELECT pp.display_name,l.last_confirmed_at
       FROM listings l JOIN provider_accounts pa ON pa.id=l.provider_account_id
       JOIN provider_profiles pp ON pp.id=pa.provider_profile_id
@@ -126,7 +134,7 @@ export class PublicListingStore {
 
   public async media(listingId: string, mediaId: string, width: number): Promise<PublicMediaSource> {
     if (![320, 640, 1280, 1920].includes(width)) throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing media is not available');
-    return this.client.begin(async (tx) => {
+    return this.client.begin(publicSnapshot, async (tx) => {
       const visibility = await readPublicListingVisibility(tx, listingId, { allowSyntheticVerification: this.allowSyntheticVerification });
       if (!visibility.visible) throw new IdentityError('PUBLIC_LISTING_NOT_FOUND', 'Listing media is not available');
       const rows = await tx<(MediaRow & { storage_reference: string })[]>`SELECT lm.id, lm.is_cover,ma.derivative_manifest,ma.storage_reference FROM listing_media lm JOIN media_assets ma ON ma.id=lm.media_asset_id WHERE lm.id=${mediaId} AND lm.listing_id=${listingId} AND lm.removed_at IS NULL AND ma.classification='PUBLIC_MARKETPLACE' AND ma.lifecycle='READY' AND lm.review_status='APPROVED' AND EXISTS (SELECT 1 FROM listing_submissions s,jsonb_array_elements(s.media_snapshot) snap WHERE s.id=(SELECT approved_submission_id FROM listings WHERE id=${listingId}) AND snap->>'listing_media_id'=lm.id::text AND snap->>'media_asset_id'=lm.media_asset_id::text)`;
@@ -155,12 +163,12 @@ export class PublicListingStore {
     return result;
   }
 
-  private async hasEligibleAfter(filters: NormalizedFilters, candidate: Candidate): Promise<boolean> {
+  private async hasEligibleAfter(tx: postgres.TransactionSql, filters: NormalizedFilters, candidate: Candidate): Promise<boolean> {
     let cursor: Cursor | null = cursorFromCandidate(filters, candidate);
     while (cursor) {
-      const candidates = await this.candidates(filters, cursor);
+      const candidates = await this.candidates(tx, filters, cursor);
       if (!candidates.length) return false;
-      const visibility = await readPublicListingVisibilities(this.client, candidates.map((item) => item.id), { allowSyntheticVerification: this.allowSyntheticVerification });
+      const visibility = await readPublicListingVisibilities(tx, candidates.map((item) => item.id), { allowSyntheticVerification: this.allowSyntheticVerification });
       if (candidates.some((item) => visibility.get(item.id)?.visible)) return true;
       if (candidates.length < 100) return false;
       cursor = cursorFromCandidate(filters, candidates[candidates.length - 1]!);
@@ -168,18 +176,18 @@ export class PublicListingStore {
     return false;
   }
 
-  private async candidates(filters: PublicListingFilters, cursor: Cursor | null): Promise<Candidate[]> {
+  private async candidates(tx: postgres.TransactionSql, filters: PublicListingFilters, cursor: Cursor | null): Promise<Candidate[]> {
     const order = filters.sort === 'price_asc' ? 'ov.amount_minor ASC,l.id ASC' : filters.sort === 'price_desc' ? 'ov.amount_minor DESC,l.id DESC' : 'l.approved_at DESC,l.id DESC';
-    const cursorClause = !cursor ? this.client`` : filters.sort === 'newest'
-      ? this.client`AND (l.approved_at < ${cursor.value}::timestamptz OR (l.approved_at = ${cursor.value}::timestamptz AND l.id < ${cursor.id}))`
+    const cursorClause = !cursor ? tx`` : filters.sort === 'newest'
+      ? tx`AND (l.approved_at < ${cursor.value}::timestamptz OR (l.approved_at = ${cursor.value}::timestamptz AND l.id < ${cursor.id}))`
       : filters.sort === 'price_asc'
-        ? this.client`AND (ov.amount_minor > ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id > ${cursor.id}))`
-        : this.client`AND (ov.amount_minor < ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id < ${cursor.id}))`;
-    const plotSize = filters.minSizeSqm === undefined ? this.client``
-      : this.client`AND p.size_sqm >= ${filters.minSizeSqm}::numeric AND p.size_sqm < 'Infinity'::numeric`;
-    const rows = await this.client<Candidate[]>`SELECT l.id,
+        ? tx`AND (ov.amount_minor > ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id > ${cursor.id}))`
+        : tx`AND (ov.amount_minor < ${cursor.value} OR (ov.amount_minor = ${cursor.value} AND l.id < ${cursor.id}))`;
+    const plotSize = filters.minSizeSqm === undefined ? tx``
+      : tx`AND p.size_sqm >= ${filters.minSizeSqm}::numeric AND p.size_sqm < 'Infinity'::numeric`;
+    const rows = await tx<Candidate[]>`SELECT l.id,
       to_char(l.approved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS approved_at,
-      ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? this.client`AND l.purpose=${filters.purpose}` : this.client``} ${filters.region ? this.client`AND p.region=${filters.region}` : this.client``} ${filters.city ? this.client`AND lower(p.city)=lower(${filters.city})` : this.client``} ${filters.neighborhood ? this.client`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : this.client``} ${filters.propertyType ? this.client`AND p.property_type=${filters.propertyType}` : this.client``} ${plotSize} ${filters.minPrice !== undefined ? this.client`AND ov.amount_minor>=${filters.minPrice}` : this.client``} ${filters.maxPrice !== undefined ? this.client`AND ov.amount_minor<=${filters.maxPrice}` : this.client``} ${filters.minBedrooms !== undefined ? this.client`AND p.bedrooms>=${filters.minBedrooms}` : this.client``} ${filters.minBathrooms !== undefined ? this.client`AND p.bathrooms>=${filters.minBathrooms}` : this.client``} ${filters.furnishing ? this.client`AND p.furnishing=${filters.furnishing}` : this.client``} ${filters.availableFrom ? this.client`AND ov.available_from>=${filters.availableFrom}` : this.client``} ${cursorClause} ORDER BY ${this.client.unsafe(order)} LIMIT 100`;
+      ov.amount_minor FROM listings l JOIN listing_revisions r ON r.id=l.current_revision_id JOIN offerings o ON o.listing_id=l.id JOIN offering_versions ov ON ov.id=o.current_version_id JOIN properties p ON p.id=l.property_id WHERE l.publication_status='PUBLISHED' AND l.moderation_status='APPROVED' ${filters.purpose ? tx`AND l.purpose=${filters.purpose}` : tx``} ${filters.region ? tx`AND p.region=${filters.region}` : tx``} ${filters.city ? tx`AND lower(p.city)=lower(${filters.city})` : tx``} ${filters.neighborhood ? tx`AND l.public_location_mode <> 'HIDDEN' AND lower(p.neighborhood)=lower(${filters.neighborhood})` : tx``} ${filters.propertyType ? tx`AND p.property_type=${filters.propertyType}` : tx``} ${plotSize} ${filters.minPrice !== undefined ? tx`AND ov.amount_minor>=${filters.minPrice}` : tx``} ${filters.maxPrice !== undefined ? tx`AND ov.amount_minor<=${filters.maxPrice}` : tx``} ${filters.minBedrooms !== undefined ? tx`AND p.bedrooms>=${filters.minBedrooms}` : tx``} ${filters.minBathrooms !== undefined ? tx`AND p.bathrooms>=${filters.minBathrooms}` : tx``} ${filters.furnishing ? tx`AND p.furnishing=${filters.furnishing}` : tx``} ${filters.availableFrom ? tx`AND ov.available_from>=${filters.availableFrom}` : tx``} ${cursorClause} ORDER BY ${tx.unsafe(order)} LIMIT 100`;
     return rows;
   }
 }
