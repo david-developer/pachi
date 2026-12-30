@@ -3,17 +3,10 @@ import type { PublicListingQuery } from "@pachi/contracts";
 import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path, Circle, Rect, Ellipse } from "react-native-svg";
 import { useLocale } from "../../locale";
-import { colors, typography } from "../../ui";
+import { colors, surface, typography } from "../../ui";
 import { usePurposeTabs } from "./usePurposeTabs";
 
-export const surface = {
-  ink: "#222321",
-  secondary: "#60635F",
-  quiet: "#F5F5F3",
-  selected: "#E1E3DF",
-  divider: "#E6E6E3",
-  field: "#858982",
-};
+export { surface };
 
 const artwork = {
   all: (

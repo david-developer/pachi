@@ -7,7 +7,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useLocale } from "../locale";
-import { Brand, colors, Icon, typography, useColumns } from "../ui";
+import { Brand, colors, Icon, surface, typography, useColumns } from "../ui";
 import { ListingCard } from "./ListingCard";
 import type { PublicListing } from "@pachi/contracts";
 
@@ -36,7 +36,7 @@ export function DiscoveryHeader({
             <Icon name="back" />
           </Pressable>
         )}
-        <Brand />
+        <Brand width={back ? 84 : 128} />
       </View>
       <Pressable
         accessibilityRole="button"
@@ -106,9 +106,8 @@ const styles = StyleSheet.create({
     height: 44,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: colors.sage,
-    borderRadius: 14,
+    backgroundColor: surface.quiet,
+    borderRadius: 22,
   },
   language: {
     minWidth: 65,
@@ -117,12 +116,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 10,
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: surface.quiet,
   },
   languageText: {
     fontFamily: typography.body,
-    color: colors.forest,
+    color: surface.ink,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -142,7 +140,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontFamily: typography.body,
-    color: colors.muted,
+    color: surface.secondary,
     fontSize: 14,
   },
 });

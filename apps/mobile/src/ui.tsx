@@ -29,6 +29,15 @@ export const colors = {
   error: "#9D352D",
   white: "#FFFFFF",
 };
+export const surface = {
+  ink: "#222321",
+  secondary: "#60635F",
+  quiet: "#F5F5F3",
+  selected: "#E1E3DF",
+  divider: "#E6E6E3",
+  field: "#858982",
+};
+
 export const typography = { heading: "Manrope", body: "DMSans" };
 export function Screen({
   children,
@@ -207,7 +216,7 @@ export function Field({
         comma ? (text) => onChangeText(text.replace(",", ".")) : onChangeText
       }
       placeholder={placeholder}
-      placeholderTextColor={colors.muted}
+      placeholderTextColor={surface.secondary}
       inputMode={decimal ? "decimal" : numeric ? "numeric" : "text"}
       keyboardType={
         decimal ? "decimal-pad" : numeric ? "number-pad" : "default"
@@ -230,7 +239,7 @@ export function Field({
         <View style={{ justifyContent: "center" }}>
           {input}
           <View pointerEvents="none" style={{ position: "absolute", left: 14 }}>
-            <Icon name={leadingIcon} color={colors.muted} size={19} />
+            <Icon name={leadingIcon} color={surface.secondary} size={19} />
           </View>
         </View>
       ) : (
@@ -282,7 +291,7 @@ export function Choice({
           style={[
             s.body,
             { flex: 1 },
-            appearance && { color: appearance.input.color },
+            { color: appearance?.input.color ?? surface.ink },
           ]}
         >
           {options.find((o) => o.value === value)?.label ?? value}
@@ -316,12 +325,12 @@ export function Choice({
                     {
                       backgroundColor:
                         pressed || o.value === value
-                          ? colors.sage
-                          : colors.ivory,
+                          ? surface.selected
+                          : colors.white,
                     },
                   ]}
                 >
-                  <Text style={s.body}>{o.label}</Text>
+                  <Text style={[s.body, { flex: 1, color: surface.ink }]}>{o.label}</Text>
                   {o.value === value && <Text style={s.body}>✓</Text>}
                 </Pressable>
               ))}
@@ -417,7 +426,7 @@ export function useColumns() {
   return width >= 1000 ? 3 : width >= 650 ? 2 : 1;
 }
 export const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ivory },
+  screen: { flex: 1, backgroundColor: colors.white },
   content: {
     width: "100%",
     maxWidth: 1140,
@@ -439,9 +448,9 @@ export const s = StyleSheet.create({
     gap: 9,
   },
   secondary: {
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: surface.field,
   },
   ghost: { backgroundColor: "transparent", paddingHorizontal: 10 },
   buttonText: {
@@ -459,57 +468,57 @@ export const s = StyleSheet.create({
     fontSize: 10,
     lineHeight: 16,
     letterSpacing: 1.9,
-    color: colors.muted,
+    color: surface.secondary,
   },
   title: {
     fontFamily: typography.heading,
     fontWeight: "700",
-    fontSize: 28,
-    lineHeight: 36,
-    letterSpacing: -1,
-    color: colors.forest,
+    fontSize: 23,
+    lineHeight: 31,
+    letterSpacing: -0.5,
+    color: surface.ink,
   },
   body: {
     fontFamily: typography.body,
     fontSize: 15,
     lineHeight: 23,
-    color: colors.muted,
+    color: surface.secondary,
   },
   notice: {
     padding: 24,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: colors.sage,
+    borderColor: surface.selected,
     gap: 14,
     alignItems: "flex-start",
   },
   noticeTitle: {
     fontFamily: typography.heading,
     fontWeight: "700",
-    fontSize: 21,
-    lineHeight: 29,
-    color: colors.forest,
+    fontSize: 19,
+    lineHeight: 26,
+    color: surface.ink,
   },
   label: {
     fontFamily: typography.body,
     fontWeight: "600",
-    fontSize: 12,
-    lineHeight: 18,
-    color: colors.forest,
+    fontSize: 14,
+    lineHeight: 20,
+    color: surface.ink,
   },
   field: { gap: 7, flexGrow: 1 },
   input: {
     minHeight: 50,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: surface.field,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: colors.forest,
+    color: surface.ink,
     fontFamily: typography.body,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 23,
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
   },
   error: {
     fontFamily: typography.body,
@@ -525,7 +534,7 @@ export const s = StyleSheet.create({
     padding: 16,
   },
   choiceSheet: {
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
     borderRadius: 24,
     padding: 20,
     gap: 16,

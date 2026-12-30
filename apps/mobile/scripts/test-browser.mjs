@@ -359,6 +359,9 @@ try {
         await page.goBack();
         await expect(plot).toBeVisible();
         await page.getByTestId('filters-open').click();
+        for (const name of fr ? ['Localisation', 'Bien et prix'] : ['Location', 'Property and price']) {
+          await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+        }
         await expect(minimum).toHaveValue(fr ? '725,5' : '725.5');
         await minimum.fill('1000');
         await page.getByTestId('filters-apply').click();
@@ -969,6 +972,14 @@ try {
           await expect(amount).toHaveText(`${formatted} XAF`);
           const period = card.getByText(example.period[locale === 'fr' ? 1 : 0], { exact: true });
           await expect(period).toBeVisible();
+          // On the reference phone the first photo, amount and billing term
+          // should be visible together before any scrolling or focus movement.
+          if (width === 390 && example.id === firstListingId) {
+            await page.evaluate(() => document.fonts.ready);
+            await expect(page.getByRole('button', { name: /Photo 1 (of|sur) 3/ })).toBeInViewport({ ratio: 1 });
+            await expect(amount).toBeInViewport({ ratio: 1 });
+            await expect(period).toBeInViewport({ ratio: 1 });
+          }
           await expect(card.getByText(locale === 'fr' ? 'Prix négociable' : 'Price negotiable', { exact: true })).toHaveCount(example.negotiable ? 1 : 0);
           await expect(card.getByText(locale === 'fr' ? 'Disponible' : 'Available', { exact: true })).toBeVisible();
           const inquiry = inquiryCopy[locale];

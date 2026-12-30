@@ -35,7 +35,7 @@ function AppStack() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.ivory },
+          contentStyle: { backgroundColor: colors.white },
           animation: reducedMotion ? "none" : "slide_from_right",
         }}
       >
@@ -68,14 +68,14 @@ export default function RootLayout() {
   );
 }
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.ivory },
+  root: { flex: 1, backgroundColor: colors.white },
   homeTop: { backgroundColor: "#ECECE9" },
-  top: { backgroundColor: colors.ivory },
+  top: { backgroundColor: colors.white },
   loader: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
   },
   banner: {
     paddingHorizontal: 16,

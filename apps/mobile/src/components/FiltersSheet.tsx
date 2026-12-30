@@ -18,7 +18,7 @@ import {
 import { furnishingLabel, propertyLabel } from "../format";
 import { useReducedMotion } from "../useReducedMotion";
 import { useLocale } from "../locale";
-import { Button, Choice, colors, Field, s } from "../ui";
+import { Button, Choice, colors, Field, s, surface } from "../ui";
 
 export function FiltersSheet({
   visible,
@@ -88,7 +88,7 @@ export function FiltersSheet({
           accessibilityViewIsModal
         >
           <View style={styles.heading}>
-            <Text accessibilityRole="header" style={s.noticeTitle}>
+            <Text accessibilityRole="header" style={[s.noticeTitle, styles.title]}>
               {t("filterTitle")}
             </Text>
             <Button label={t("close")} variant="ghost" onPress={onClose} />
@@ -103,7 +103,7 @@ export function FiltersSheet({
                 {t("invalid")}
               </Text>
             )}
-            <View style={styles.fields}>
+            <View style={styles.full}>
               <View style={cell}>
                 <Choice
                   label={t("purpose")}
@@ -117,6 +117,11 @@ export function FiltersSheet({
                   onChange={(v) => change("purpose", v)}
                 />
               </View>
+            </View>
+            <View style={styles.group}>
+              <Text accessibilityRole="header" style={styles.groupTitle}>
+                {t("locationGroup")}
+              </Text>
               <View style={cell}>
                 <Choice
                   label={t("region")}
@@ -136,6 +141,11 @@ export function FiltersSheet({
                 false,
                 t("neighborhoodPlaceholder"),
               )}
+            </View>
+            <View style={styles.group}>
+              <Text accessibilityRole="header" style={styles.groupTitle}>
+                {t("propertyGroup")}
+              </Text>
               <View style={styles.full}>
                 <Choice
                   label={t("propertyType")}
@@ -229,25 +239,33 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 760,
     alignSelf: "center",
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: "hidden",
   },
   heading: {
     padding: 20,
-    paddingBottom: 10,
+    paddingBottom: 8,
+    paddingTop: 12,
+    borderBottomWidth: 1,
+    borderColor: surface.divider,
     gap: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  content: { padding: 20, gap: 22 },
-  fields: {
+  content: { padding: 20, gap: 16 },
+  title: { flex: 1 },
+  groupTitle: { ...s.noticeTitle, width: "100%", fontSize: 17 },
+  group: {
+    borderTopWidth: 1,
+    borderColor: surface.divider,
+    paddingTop: 16,
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
-    rowGap: 20,
+    rowGap: 12,
   },
   full: { width: "100%" },
   half: { width: "48%" },
@@ -255,9 +273,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     padding: 16,
     borderTopWidth: 1,
-    borderColor: colors.sage,
+    borderColor: surface.divider,
     flexDirection: "row",
     gap: 10,
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
   },
 });
