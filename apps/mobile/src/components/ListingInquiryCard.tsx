@@ -6,7 +6,7 @@ import { detailCopy } from "../detail-copy";
 import { marketLabel, pricePeriod } from "../format";
 import { inquiryCardCopy } from "../inquiry-card-copy";
 import { useLocale } from "../locale";
-import { colors, typography } from "../ui";
+import { colors, surface, typography } from "../ui";
 
 /** Approved public summaries only; private provider records do not belong here. */
 export type ListingInquiryProvider = {
@@ -95,7 +95,7 @@ function InquiryAction({
 }) {
   const [focused, setFocused] = useState(false);
   const disabled = !onPress;
-  const foreground = disabled ? colors.muted : primary ? colors.white : colors.forest;
+  const foreground = disabled ? surface.secondary : primary ? colors.white : colors.forest;
 
   return (
     <Pressable
@@ -231,7 +231,7 @@ export function ListingInquiryCard({
       </View>
 
       <View style={styles.safety}>
-        <InquiryIcon name="shield" color={colors.muted} size={17} />
+        <InquiryIcon name="shield" color={surface.secondary} size={17} />
         <Text style={styles.safetyText}>{copy.safety}</Text>
       </View>
       {samplePreview && <Text style={styles.sample}>{copy.sample}</Text>}
@@ -242,29 +242,30 @@ export function ListingInquiryCard({
 const styles = StyleSheet.create({
   card: {
     minWidth: 0,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: colors.sage,
+    borderColor: surface.divider,
     backgroundColor: colors.white,
-    padding: 24,
+    padding: 16,
   },
-  priceGroup: { gap: 7 },
+  priceGroup: { gap: 2 },
   priceLabel: {
     fontFamily: typography.body,
     fontSize: 12,
     lineHeight: 18,
-    color: colors.muted,
+    color: surface.secondary,
     letterSpacing: 0.5,
   },
   price: {
     fontFamily: typography.heading,
-    color: colors.forest,
-    fontSize: 30,
-    lineHeight: 39,
+    color: surface.ink,
+    fontSize: 26,
+    lineHeight: 33,
     fontWeight: "700",
     letterSpacing: -0.6,
   },
   currency: {
+    color: colors.forest,
     fontFamily: typography.body,
     fontSize: 12,
     fontWeight: "400",
@@ -272,35 +273,35 @@ const styles = StyleSheet.create({
   },
   period: {
     fontFamily: typography.body,
-    color: colors.muted,
+    color: surface.secondary,
     fontSize: 13,
     lineHeight: 21,
   },
-  status: { flexDirection: "row", alignItems: "flex-start", gap: 7, marginTop: 18 },
+  status: { flexDirection: "row", alignItems: "flex-start", gap: 7, marginTop: 12 },
   statusDot: { width: 5, height: 5, marginTop: 7, borderRadius: 3, backgroundColor: colors.forest },
-  statusText: { flex: 1, fontFamily: typography.body, fontSize: 12, lineHeight: 19, color: colors.forest },
-  divider: { height: 1, backgroundColor: colors.sage, marginVertical: 23 },
+  statusText: { flex: 1, fontFamily: typography.body, fontSize: 13, lineHeight: 20, color: surface.ink },
+  divider: { height: 1, backgroundColor: surface.divider, marginVertical: 16 },
   provider: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.sage, alignItems: "center", justifyContent: "center" },
-  initials: { fontFamily: typography.body, fontSize: 14, fontWeight: "600", color: colors.forest },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: surface.quiet, alignItems: "center", justifyContent: "center" },
+  initials: { fontFamily: typography.body, fontSize: 14, fontWeight: "600", color: surface.ink },
   providerText: { flex: 1, minWidth: 0, gap: 3 },
-  providerName: { fontFamily: typography.body, fontSize: 14, lineHeight: 21, color: colors.forest },
-  providerRole: { fontFamily: typography.body, fontSize: 12, lineHeight: 19, color: colors.muted },
-  trust: { gap: 14, marginTop: 24 },
+  providerName: { fontFamily: typography.body, fontSize: 14, lineHeight: 21, color: surface.ink },
+  providerRole: { fontFamily: typography.body, fontSize: 13, lineHeight: 20, color: surface.secondary },
+  trust: { gap: 10, marginTop: 16 },
   trustRow: { flexDirection: "row", alignItems: "flex-start", gap: 9 },
-  trustLabel: { flex: 1, minWidth: 0, fontFamily: typography.body, fontSize: 12, lineHeight: 19, color: colors.forest },
-  disclaimer: { fontFamily: typography.body, fontSize: 11, lineHeight: 18, color: colors.muted, marginTop: 2 },
-  actions: { gap: 12, marginTop: 25 },
-  action: { minHeight: 49, borderRadius: 6, borderWidth: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 12 },
+  trustLabel: { flex: 1, minWidth: 0, fontFamily: typography.body, fontSize: 13, lineHeight: 20, color: surface.ink },
+  disclaimer: { fontFamily: typography.body, fontSize: 13, lineHeight: 18, color: surface.secondary, marginTop: 2 },
+  actions: { gap: 12, marginTop: 20 },
+  action: { minHeight: 49, borderRadius: 24, borderWidth: 1, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 12 },
   primaryAction: { backgroundColor: colors.forest, borderColor: colors.forest },
-  secondaryAction: { backgroundColor: colors.white, borderColor: colors.border },
-  disabledPrimary: { backgroundColor: colors.sage, borderColor: colors.border },
-  disabledSecondary: { backgroundColor: colors.ivory },
+  secondaryAction: { backgroundColor: colors.white, borderColor: surface.field },
+  disabledPrimary: { backgroundColor: surface.quiet, borderColor: surface.field },
+  disabledSecondary: { backgroundColor: surface.quiet },
   focusedAction: { outlineWidth: 2, outlineColor: colors.forest, outlineOffset: 3, outlineStyle: "solid" },
   pressedAction: { opacity: 0.84 },
   actionLabel: { flexShrink: 1, fontFamily: typography.body, fontSize: 14, lineHeight: 21, fontWeight: "600", textAlign: "center" },
-  contactNote: { fontFamily: typography.body, fontSize: 12, lineHeight: 19, color: colors.muted },
-  safety: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginTop: 25 },
-  safetyText: { flex: 1, minWidth: 0, fontFamily: typography.body, fontSize: 11, lineHeight: 18, color: colors.muted },
-  sample: { marginTop: 24, fontFamily: typography.body, fontSize: 10, lineHeight: 17, color: colors.muted, textAlign: "center" },
+  contactNote: { fontFamily: typography.body, fontSize: 13, lineHeight: 20, color: surface.secondary },
+  safety: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginTop: 20 },
+  safetyText: { flex: 1, minWidth: 0, fontFamily: typography.body, fontSize: 13, lineHeight: 18, color: surface.secondary },
+  sample: { marginTop: 24, fontFamily: typography.body, fontSize: 10, lineHeight: 17, color: surface.secondary, textAlign: "center" },
 });

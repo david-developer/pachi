@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMarketplace } from "../api";
 import { detailCopy } from "../detail-copy";
 import { useLocale } from "../locale";
-import { colors as palette } from "../ui";
+import { colors as palette, surface } from "../ui";
 
 /** All images use public derivative URLs supplied by the existing marketplace contract. */
 export function Gallery({ listing }: { listing: PublicListing }) {
@@ -148,7 +148,7 @@ export function Gallery({ listing }: { listing: PublicListing }) {
 
   return (
     <View style={styles.gallery}>
-      <View style={[styles.stage, width >= 900 && styles.wideStage]}>
+      <View style={[styles.stage, !!active && styles.photoStage, width >= 900 && styles.wideStage]}>
         {media.length > 0 ? (
           <Pressable
             style={styles.imageButton}
@@ -221,11 +221,12 @@ export function Gallery({ listing }: { listing: PublicListing }) {
 }
 
 const styles = StyleSheet.create({
-  gallery: { gap: 12 },
+  gallery: { gap: 8 },
+  photoStage: { aspectRatio: 3 / 2 },
   stage: {
     aspectRatio: 4 / 3,
-    borderRadius: 24,
-    backgroundColor: palette.sage,
+    borderRadius: 18,
+    backgroundColor: surface.quiet,
     overflow: "hidden",
     position: "relative",
   },
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 28,
     gap: 12,
-    backgroundColor: palette.sage,
+    backgroundColor: surface.quiet,
   },
   placeholderTitle: {
     fontFamily: "Manrope",
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   },
   placeholderText: {
     fontFamily: "DMSans",
-    color: palette.muted,
+    color: surface.secondary,
     fontSize: 14,
     lineHeight: 21,
     textAlign: "center",
@@ -280,8 +281,8 @@ const styles = StyleSheet.create({
     bottom: 16,
     right: 16,
     minHeight: 44,
-    borderRadius: 13,
-    backgroundColor: palette.ivory,
+    borderRadius: 22,
+    backgroundColor: palette.white,
     paddingVertical: 12,
     paddingHorizontal: 16,
     justifyContent: "center",
@@ -303,7 +304,7 @@ const styles = StyleSheet.create({
   },
   counter: {
     fontFamily: "DMSans",
-    color: palette.muted,
+    color: surface.secondary,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -316,20 +317,20 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: palette.ivory,
+    backgroundColor: palette.white,
   },
   arrowText: { color: palette.forest, fontSize: 22 },
   pressed: { opacity: 0.65 },
-  thumbnailStrip: { flexGrow: 0, maxHeight: 72 },
+  thumbnailStrip: { flexGrow: 0, maxHeight: 60 },
   thumbnails: { gap: 10, padding: 3 },
   thumbnail: {
-    width: 76,
-    height: 60,
+    width: 64,
+    height: 48,
     borderRadius: 11,
     overflow: "hidden",
     borderWidth: 2,
     borderColor: "transparent",
-    backgroundColor: palette.sage,
+    backgroundColor: surface.quiet,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -369,7 +370,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: palette.ivory,
+    backgroundColor: palette.white,
   },
   closeText: { color: palette.forest, fontSize: 30 },
   fullStage: { flex: 1, minHeight: 160 },

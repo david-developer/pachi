@@ -30,7 +30,7 @@ import {
 import { useLocale } from "../../src/locale";
 import { inquiryCardCopy } from "../../src/inquiry-card-copy";
 import { safeReturnTo } from "../../src/navigation";
-import { Button, Icon, Notice, Screen, colors } from "../../src/ui";
+import { Button, Icon, Notice, Screen, colors, surface } from "../../src/ui";
 
 type LoadState = "loading" | "ready" | "missing" | "error";
 function Facts({ facts }: { facts: DetailFact[] }) {
@@ -48,32 +48,49 @@ function Facts({ facts }: { facts: DetailFact[] }) {
   );
 }
 
-function PriceCard({ listing, currentId }: { listing: PublicListing; currentId: string }) {
+function PriceCard({
+  listing,
+  currentId,
+}: {
+  listing: PublicListing;
+  currentId: string;
+}) {
   const { locale } = useLocale();
   const { webOrigin, isTestPreview } = useMarketplace();
   const copy = inquiryCardCopy(locale);
   const [failed, setFailed] = useState(false);
-  const url = listing.id === currentId ? webListingUrl(webOrigin, listing.id) : null;
-  const openContact = url ? () => {
-    setFailed(false);
-    void Linking.openURL(url).catch(() => setFailed(true));
-  } : undefined;
+  const url =
+    listing.id === currentId ? webListingUrl(webOrigin, listing.id) : null;
+  const openContact = url
+    ? () => {
+        setFailed(false);
+        void Linking.openURL(url).catch(() => setFailed(true));
+      }
+    : undefined;
   return (
     <View>
       <ListingInquiryCard
         listing={listing}
-        provider={listing.provider ? {
-          displayName: listing.provider.display_name,
-          identityVerified: listing.provider.identity_verified,
-          authorityDeclared: listing.provider.authority_declared,
-          lastConfirmedAt: listing.last_confirmed_at ?? null,
-        } : null}
+        provider={
+          listing.provider
+            ? {
+                displayName: listing.provider.display_name,
+                identityVerified: listing.provider.identity_verified,
+                authorityDeclared: listing.provider.authority_declared,
+                lastConfirmedAt: listing.last_confirmed_at ?? null,
+              }
+            : null
+        }
         onViewing={openContact}
         onMessage={openContact}
         contactNote={url ? copy.webHandoff : copy.contactUnavailable}
         samplePreview={isTestPreview}
       />
-      {failed && <Text accessibilityRole="alert" style={styles.note}>{copy.contactError}</Text>}
+      {failed && (
+        <Text accessibilityRole="alert" style={styles.note}>
+          {copy.contactError}
+        </Text>
+      )}
     </View>
   );
 }
@@ -157,7 +174,7 @@ export default function ListingDetail() {
   const terms = listing ? offeringFacts(listing, locale, money) : [];
 
   return (
-    <Screen>
+    <Screen contentStyle={styles.page}>
       <DiscoveryHeader back onBack={goBack} />
       {state === "loading" && (
         <View accessibilityLiveRegion="polite" style={styles.loading}>
@@ -201,35 +218,42 @@ export default function ListingDetail() {
           </View>
           <View style={[styles.layout, wide && styles.wideLayout]}>
             <View style={[styles.main, wide && styles.wideMain]}>
-              <View style={styles.metrics}>
-                {!isLand && listing.property.bedrooms !== null && (
-                  <View style={styles.metric}>
-                    <Text style={styles.metricValue}>
-                      {listing.property.bedrooms}
-                    </Text>
-                    <Text style={styles.metricLabel}>{copy.beds}</Text>
-                  </View>
-                )}
-                {!isLand && listing.property.bathrooms !== null && (
-                  <View style={styles.metric}>
-                    <Text style={styles.metricValue}>
-                      {listing.property.bathrooms}
-                    </Text>
-                    <Text style={styles.metricLabel}>{copy.baths}</Text>
-                  </View>
-                )}
-                {listing.property.size_sqm !== null && (
-                  <View style={styles.metric}>
-                    <Text style={styles.metricValue}>
-                      {Number(listing.property.size_sqm).toLocaleString(locale)}{" "}
-                      <Text style={styles.squareMetres}>m²</Text>
-                    </Text>
-                    <Text style={styles.metricLabel}>
-                      {isLand ? copy.plotArea : copy.area}
-                    </Text>
-                  </View>
-                )}
-              </View>
+              {(listing.property.size_sqm !== null ||
+                (!isLand &&
+                  (listing.property.bedrooms !== null ||
+                    listing.property.bathrooms !== null))) && (
+                <View style={styles.metrics}>
+                  {!isLand && listing.property.bedrooms !== null && (
+                    <View style={styles.metric}>
+                      <Text style={styles.metricValue}>
+                        {listing.property.bedrooms}
+                      </Text>
+                      <Text style={styles.metricLabel}>{copy.beds}</Text>
+                    </View>
+                  )}
+                  {!isLand && listing.property.bathrooms !== null && (
+                    <View style={styles.metric}>
+                      <Text style={styles.metricValue}>
+                        {listing.property.bathrooms}
+                      </Text>
+                      <Text style={styles.metricLabel}>{copy.baths}</Text>
+                    </View>
+                  )}
+                  {listing.property.size_sqm !== null && (
+                    <View style={styles.metric}>
+                      <Text style={styles.metricValue}>
+                        {Number(listing.property.size_sqm).toLocaleString(
+                          locale,
+                        )}{" "}
+                        <Text style={styles.squareMetres}>m²</Text>
+                      </Text>
+                      <Text style={styles.metricLabel}>
+                        {isLand ? copy.plotArea : copy.area}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
               {!wide && (
                 <PriceCard key={listing.id} listing={listing} currentId={id} />
               )}
@@ -254,9 +278,10 @@ export default function ListingDetail() {
                     },
                     {
                       label: copy.furnishing,
-                      value: !isLand && listing.property.furnishing
-                        ? furnishingLabel(listing.property.furnishing, locale)
-                        : null,
+                      value:
+                        !isLand && listing.property.furnishing
+                          ? furnishingLabel(listing.property.furnishing, locale)
+                          : null,
                     },
                   ]}
                 />
@@ -390,18 +415,19 @@ export default function ListingDetail() {
 }
 
 const styles = StyleSheet.create({
-  article: { gap: 28, paddingBottom: 32 },
+  page: { gap: 12 },
+  article: { gap: 16, paddingBottom: 32 },
   loading: { gap: 24, alignItems: "center", paddingBottom: 100 },
   loadingPhoto: {
     width: "100%",
     aspectRatio: 4 / 3,
-    backgroundColor: colors.sage,
+    backgroundColor: surface.quiet,
     borderRadius: 24,
   },
-  titleBlock: { gap: 12 },
+  titleBlock: { gap: 4 },
   eyebrow: {
     fontFamily: "DMSans",
-    color: colors.muted,
+    color: surface.secondary,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 1,
@@ -409,62 +435,62 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: "Manrope",
-    fontSize: 31,
-    lineHeight: 39,
+    fontSize: 23,
+    lineHeight: 30,
     fontWeight: "700",
-    letterSpacing: -0.8,
-    color: colors.forest,
+    letterSpacing: -0.5,
+    color: surface.ink,
   },
-  wideTitle: { fontSize: 40, lineHeight: 48 },
+  wideTitle: { fontSize: 32, lineHeight: 40 },
   location: {
     fontFamily: "DMSans",
     fontSize: 15,
     lineHeight: 23,
-    color: colors.muted,
+    color: surface.secondary,
   },
   layout: { gap: 28 },
   wideLayout: { flexDirection: "row", alignItems: "flex-start", gap: 52 },
-  main: { gap: 32 },
+  main: { gap: 20 },
   wideMain: { flex: 1, flexShrink: 1, minWidth: 0 },
   sidebar: { width: 320, gap: 24 },
   metrics: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 24,
+    gap: 16,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: colors.sage,
-    paddingVertical: 21,
+    borderColor: surface.divider,
+    paddingVertical: 12,
   },
-  metric: { minWidth: 74, gap: 6 },
+  metric: { minWidth: 68, maxWidth: "100%", gap: 2 },
   metricValue: {
     fontFamily: "Manrope",
-    fontSize: 23,
-    color: colors.forest,
+    fontSize: 19,
+    color: surface.ink,
     fontWeight: "600",
   },
-  metricLabel: { fontFamily: "DMSans", fontSize: 12, color: colors.muted },
+  metricLabel: { fontFamily: "DMSans", fontSize: 13, color: surface.secondary },
   squareMetres: { fontSize: 15 },
-  section: { gap: 17 },
+  section: { gap: 12 },
   heading: {
     fontFamily: "Manrope",
-    fontSize: 21,
-    lineHeight: 28,
+    fontSize: 19,
+    lineHeight: 26,
     fontWeight: "600",
     letterSpacing: -0.4,
-    color: colors.forest,
+    color: surface.ink,
   },
   body: {
     fontFamily: "DMSans",
     fontSize: 15,
-    color: colors.forest,
+    color: surface.ink,
     lineHeight: 24,
   },
   description: {
     fontFamily: "DMSans",
     fontSize: 15,
     lineHeight: 26,
-    color: colors.muted,
+    color: surface.secondary,
   },
   facts: { gap: 1 },
   fact: {
@@ -473,7 +499,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 20,
     borderBottomWidth: 1,
-    borderColor: colors.sage,
+    borderColor: surface.divider,
     paddingVertical: 13,
   },
   factLabel: {
@@ -481,14 +507,14 @@ const styles = StyleSheet.create({
     fontFamily: "DMSans",
     fontSize: 14,
     lineHeight: 22,
-    color: colors.muted,
+    color: surface.secondary,
   },
   factValue: {
     flex: 1,
     fontFamily: "DMSans",
     fontSize: 14,
     lineHeight: 22,
-    color: colors.forest,
+    color: surface.ink,
     fontWeight: "600",
     textAlign: "right",
   },
@@ -496,20 +522,20 @@ const styles = StyleSheet.create({
     fontFamily: "DMSans",
     fontSize: 13,
     lineHeight: 21,
-    color: colors.muted,
+    color: surface.secondary,
   },
   locationCard: {
     flexDirection: "row",
     gap: 18,
     borderRadius: 18,
-    backgroundColor: colors.sage,
+    backgroundColor: surface.quiet,
     padding: 22,
   },
   locationMark: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -519,11 +545,11 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "600",
     lineHeight: 25,
-    color: colors.forest,
+    color: surface.ink,
   },
   reputationCard: {
     gap: 13,
-    backgroundColor: colors.sage,
+    backgroundColor: surface.quiet,
     borderRadius: 18,
     padding: 22,
   },
@@ -532,13 +558,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 22,
     fontWeight: "600",
-    color: colors.forest,
+    color: surface.ink,
   },
   rating: {
     fontFamily: "Manrope",
     fontSize: 35,
     fontWeight: "600",
-    color: colors.forest,
+    color: surface.ink,
   },
   ratingScale: { fontFamily: "DMSans", fontSize: 16 },
   reputationError: { alignItems: "flex-start", gap: 12 },
@@ -547,6 +573,6 @@ const styles = StyleSheet.create({
     fontFamily: "Manrope",
     fontSize: 16,
     fontWeight: "600",
-    color: colors.forest,
+    color: surface.ink,
   },
 });

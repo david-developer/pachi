@@ -11,7 +11,7 @@ import {
   propertyLabel,
   purposeLabel,
 } from "../format";
-import { ArchitecturalMark, colors, Icon, typography } from "../ui";
+import { ArchitecturalMark, colors, Icon, surface, typography } from "../ui";
 
 export function ListingCard({
   listing,
@@ -82,6 +82,9 @@ export function ListingCard({
           </View>
         </View>
         <View style={styles.content}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {listing.title}
+          </Text>
           <View style={styles.priceRow}>
             <Text style={styles.price}>
               {money(listing.price.amount_minor)}
@@ -91,39 +94,34 @@ export function ListingCard({
               {pricePeriod(listing.price, locale)}
             </Text>
           </View>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={2}
-            style={styles.title}
-          >
-            {listing.title}
-          </Text>
           <View style={styles.location}>
             {!!place && <Icon name="pin" size={14} />}
-            <Text numberOfLines={2} style={styles.locationText}>
+            <Text style={styles.locationText}>
               {[place, type].filter(Boolean).join(" · ")}
             </Text>
           </View>
-          <View style={styles.specs}>
-            {beds !== null && (
-              <View style={styles.fact}>
-                <Icon name="bed" size={16} />
-                <Text style={styles.spec}>{beds}</Text>
-              </View>
-            )}
-            {baths !== null && (
-              <View style={styles.fact}>
-                <Icon name="bath" size={16} />
-                <Text style={styles.spec}>{baths}</Text>
-              </View>
-            )}
-            {area !== null && (
-              <View style={styles.fact}>
-                <Icon name="area" size={16} />
-                <Text style={styles.spec}>{area}</Text>
-              </View>
-            )}
-          </View>
+          {(beds !== null || baths !== null || area !== null) && (
+            <View style={styles.specs}>
+              {beds !== null && (
+                <View style={styles.fact}>
+                  <Icon name="bed" size={16} />
+                  <Text style={styles.spec}>{beds}</Text>
+                </View>
+              )}
+              {baths !== null && (
+                <View style={styles.fact}>
+                  <Icon name="bath" size={16} />
+                  <Text style={styles.spec}>{baths}</Text>
+                </View>
+              )}
+              {area !== null && (
+                <View style={styles.fact}>
+                  <Icon name="area" size={16} />
+                  <Text style={styles.spec}>{area}</Text>
+                </View>
+              )}
+            </View>
+          )}
         </View>
       </Pressable>
     </Link>
@@ -134,7 +132,7 @@ const styles = StyleSheet.create({
   photo: {
     borderRadius: 18,
     overflow: "hidden",
-    backgroundColor: colors.sage,
+    backgroundColor: surface.quiet,
   },
   cover: { aspectRatio: 3 / 2 },
   missing: {
@@ -148,12 +146,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 10,
   },
-  photoText: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
+  photoText: {
+    fontFamily: typography.body,
+    fontSize: 13,
+    color: surface.secondary,
+  },
   purpose: {
     position: "absolute",
     top: 13,
     left: 13,
-    backgroundColor: colors.ivory,
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 20,
@@ -162,9 +164,9 @@ const styles = StyleSheet.create({
     fontFamily: typography.body,
     fontWeight: "700",
     fontSize: 12,
-    color: colors.forest,
+    color: surface.ink,
   },
-  content: { gap: 5, paddingHorizontal: 2 },
+  content: { gap: 4, paddingHorizontal: 2 },
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
@@ -175,25 +177,29 @@ const styles = StyleSheet.create({
   price: {
     fontFamily: typography.heading,
     fontWeight: "700",
-    fontSize: 22,
-    lineHeight: 30,
-    color: colors.forest,
+    fontSize: 18,
+    lineHeight: 25,
+    color: surface.ink,
     letterSpacing: -0.4,
     maxWidth: "100%",
   },
   currency: {
     fontFamily: typography.body,
     fontWeight: "700",
-    fontSize: 14,
-    color: colors.forest,
+    fontSize: 13,
+    color: surface.ink,
   },
-  period: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
+  period: {
+    fontFamily: typography.body,
+    fontSize: 13,
+    color: surface.secondary,
+  },
   title: {
     fontFamily: typography.heading,
     fontWeight: "600",
     fontSize: 16,
-    lineHeight: 23,
-    color: colors.forest,
+    lineHeight: 22,
+    color: surface.ink,
   },
   location: { flexDirection: "row", gap: 5, alignItems: "center" },
   locationText: {
@@ -201,7 +207,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.body,
     fontSize: 13,
     lineHeight: 20,
-    color: colors.muted,
+    color: surface.secondary,
   },
   specs: {
     paddingTop: 3,
@@ -221,6 +227,6 @@ const styles = StyleSheet.create({
     fontFamily: typography.body,
     fontSize: 13,
     lineHeight: 18,
-    color: colors.muted,
+    color: surface.secondary,
   },
 });

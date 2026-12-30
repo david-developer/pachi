@@ -30,6 +30,7 @@ import {
   Notice,
   Screen,
   SectionHeading,
+  surface,
   typography,
 } from "../../src/ui";
 import { useDiscovery } from "../../src/useDiscovery";
@@ -127,7 +128,7 @@ export default function Results() {
               onPress={() => setFiltersOpen(true)}
               style={styles.filters}
             >
-              <Icon name="filters" color={colors.ivory} />
+              <Icon name="filters" color={colors.white} />
               <Text style={styles.filterText}>
                 {t("filters")}
                 {chips.length ? ` · ${chips.length}` : ""}
@@ -268,7 +269,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 7,
     paddingHorizontal: 17,
-    borderRadius: 12,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: colors.forest,
     backgroundColor: colors.forest,
@@ -277,7 +278,7 @@ const styles = StyleSheet.create({
     fontFamily: typography.body,
     fontSize: 13,
     fontWeight: "700",
-    color: colors.ivory,
+    color: colors.white,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
@@ -286,7 +287,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: surface.quiet,
+    borderColor: surface.divider,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -294,16 +296,16 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontFamily: typography.body,
-    fontSize: 12,
+    fontSize: 14,
     lineHeight: 20,
-    color: colors.forest,
+    color: surface.ink,
     flexShrink: 1,
   },
-  count: { fontFamily: typography.body, fontSize: 13, color: colors.muted },
+  count: { fontFamily: typography.body, fontSize: 14, fontWeight: "600", color: surface.ink },
   end: {
     fontFamily: typography.body,
     fontSize: 12,
-    color: colors.muted,
+    color: surface.secondary,
     textAlign: "center",
     paddingVertical: 8,
   },
