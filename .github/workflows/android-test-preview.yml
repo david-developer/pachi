@@ -215,14 +215,14 @@ jobs:
               assert z.namelist().count(member)==1,"Expected exactly one packaged application JS bundle"
               bundle=z.read(member)
               assert bundle,"Empty packaged application JS bundle"
-              Path("/tmp/pachi-test-bundle").write_bytes(bundle)
+              Path("/tmp/pachi-test-bundle.hbc").write_bytes(bundle)
           PY_BUNDLE
           echo 'Checking exact loopback API literal in packaged bundle'
-          grep -aFq 'http://127.0.0.1:8086/v1' /tmp/pachi-test-bundle || { echo 'Missing expected loopback API URL'; exit 1; }
+          grep -aFq 'http://127.0.0.1:8086/v1' /tmp/pachi-test-bundle.hbc || { echo 'Missing expected loopback API URL'; exit 1; }
           echo 'Checking forbidden web example origin is absent'
-          if grep -aFq 'https://pachi-web.example.test' /tmp/pachi-test-bundle; then echo 'Forbidden example web origin embedded'; exit 1; fi
+          if grep -aFq 'https://pachi-web.example.test' /tmp/pachi-test-bundle.hbc; then echo 'Forbidden example web origin embedded'; exit 1; fi
           echo 'Checking packaged HBC is identical to actual Gradle bundle output'
-          cmp /tmp/pachi-test-bundle apps/mobile/android/app/build/generated/assets/react/release/index.android.bundle
+          cmp /tmp/pachi-test-bundle.hbc apps/mobile/android/app/build/generated/assets/react/release/index.android.bundle
           # The compiler optimizes the TEST comparison into a boolean. Verify semantic dataflow,
           # not a literal that no longer exists in optimized HBC.
           echo 'Disassembling exact packaged HBC with pinned RN Hermes compiler'
@@ -232,7 +232,7 @@ jobs:
           test -x "$hermes"
           "$hermes" -version | tee /tmp/pachi-hermes-version.txt
           grep -F 'HBC bytecode version: 96' /tmp/pachi-hermes-version.txt
-          "$hermes" -dump-bytecode -pretty=false /tmp/pachi-test-bundle > /tmp/pachi-test-bundle.disasm
+          "$hermes" -dump-bytecode -pretty=false /tmp/pachi-test-bundle.hbc > /tmp/pachi-test-bundle.disasm
           echo 'Checking the compiled MarketplaceProvider module and actual TEST config'
           python3 - /tmp/pachi-test-bundle.disasm <<'PY_HBC' | tee /tmp/pachi-hbc-verified.txt
           import re, sys
@@ -326,7 +326,7 @@ jobs:
           printf 'TEST ONLY, NOT RELEASE QUALIFIED.\nRunner: ubuntu-22.04 (%s)\nNode: 24.21.0; pnpm: 12.10.0; JDK: 17\nNDK: 27.3.13750724 (r27d, generated TEST-only override; normal RN pin 27.1.12297006 unchanged)\nCMake: 3.22.1; SDK: 36; build tools 35/36\n' "${ImageVersion:-unknown}" > preview-output/BUILD.txt
           printf 'Source commit: 10182ddcb28817a98442462a2555b96532b4dd4b\nSource tree: 7eb09a8ffb05f23e1773f1c85e447a949d4fe72f\nRun: %s\nPackage: com.pachi.app.preview\nArchitecture: x86_64 emulator\nAPI: http://127.0.0.1:8086/v1\n' "$GITHUB_RUN_ID" >> preview-output/BUILD.txt
           cat /tmp/pachi-hbc-verified.txt >> preview-output/BUILD.txt
-          printf 'Packaged HBC SHA256: %s\n' "$(sha256sum /tmp/pachi-test-bundle | cut -d' ' -f1)" >> preview-output/BUILD.txt
+          printf 'Packaged HBC SHA256: %s\n' "$(sha256sum /tmp/pachi-test-bundle.hbc | cut -d' ' -f1)" >> preview-output/BUILD.txt
           cp /tmp/pachi-badging.txt /tmp/pachi-network.txt preview-output/
           "$tools/apksigner" verify --print-certs "$apk" > preview-output/SIGNATURE.txt
           echo 'Checking read-only synthetic fixture startup'
