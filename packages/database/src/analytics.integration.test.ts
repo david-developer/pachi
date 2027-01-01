@@ -682,13 +682,13 @@ void integration(
         await client`SELECT * FROM listing_submissions WHERE id=${listing!.approved_submission_id}`;
       const [action] = await client<
         { id: string }[]
-      >`INSERT INTO listing_revision_moderation_actions(listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,command,reason_code,reason_text,prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id,created_at)
-    VALUES (${f.listingId},${listing!.approved_submission_id},${listing!.approved_revision_id},${submission!.offering_version_id},${f.providerUserId},'APPROVE_AND_PUBLISH','APPROVED',${privateText},'PENDING_REVIEW','PUBLISHED','IN_REVIEW','APPROVED',${JSON.stringify(submission!.media_snapshot)}::jsonb,${randomUUID()},${randomUUID()},'2026-10-03T11:00:00Z') RETURNING id`;
+      >`INSERT INTO listing_revision_moderation_actions(review_binding,reviewed_version,listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,command,reason_code,reason_text,prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id,created_at)
+    VALUES (repeat('a',64),1,${f.listingId},${listing!.approved_submission_id},${listing!.approved_revision_id},${submission!.offering_version_id},${f.providerUserId},'APPROVE_AND_PUBLISH','APPROVED',${privateText},'PENDING_REVIEW','PUBLISHED','IN_REVIEW','APPROVED',${JSON.stringify(submission!.media_snapshot)}::jsonb,${randomUUID()},${randomUUID()},'2026-10-03T11:00:00Z') RETURNING id`;
       await client`INSERT INTO listing_revision_moderation_outbox(action_id,event_type,safe_payload) VALUES (${action!.id},'LISTING_PUBLISHED',${JSON.stringify({ listing_id: f.listingId, analytics: { ...context(), private_data: privateText }, private_data: privateText })}::jsonb)`;
       const [rejected] = await client<
         { id: string }[]
-      >`INSERT INTO listing_revision_moderation_actions(listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,command,reason_code,reason_text,prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id)
-    SELECT listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,'REJECT',reason_code,reason_text,'PENDING_REVIEW','REJECTED','IN_REVIEW','REJECTED',media_snapshot,${randomUUID()},${randomUUID()} FROM listing_revision_moderation_actions WHERE id=${action!.id} RETURNING id`;
+      >`INSERT INTO listing_revision_moderation_actions(review_binding,reviewed_version,listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,command,reason_code,reason_text,prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id)
+    SELECT review_binding,reviewed_version,listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,'REJECT',reason_code,reason_text,'PENDING_REVIEW','REJECTED','IN_REVIEW','REJECTED',media_snapshot,${randomUUID()},${randomUUID()} FROM listing_revision_moderation_actions WHERE id=${action!.id} RETURNING id`;
       await client`INSERT INTO listing_revision_moderation_outbox(action_id,event_type,safe_payload) VALUES (${rejected!.id},'LISTING_REJECTED','{}'::jsonb)`;
       const c = await contact(client, f, '2026-10-03T12:00:00Z', {
         ...context(),

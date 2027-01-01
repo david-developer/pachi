@@ -24,6 +24,15 @@ Modified emitted files drop their stale source-map reference. Original map paylo
 are unchanged package contents and are not executable dependency paths. The new
 merger source is traceable to the immutable upstream commit above.
 
+## Glob 15.0.14 and YAML patch updates
+
+Glob 15.0.14 requires minimatch ^11.0.26 and path-scurry ^4.1.5.
+Only glob gets matcher 11.0.26. Fingerprint and TypeScript-ESLint stay on
+11.0.25 with the existing adapters. The Expo toolchain tests cover these paths.
+Redocly openapi-core 1.34.20 pins js-yaml 4.3.2 exactly. The 4.3.3 patch
+therefore exceeds its declaration. Verify parsing and contract generation
+before changing this resolution.
+
 ## December 17 security maintenance
 
 The [glob ignore advisory](https://github.com/isaacs/node-glob/security/advisories/GHSA-ph72-6qx5-m2gq)

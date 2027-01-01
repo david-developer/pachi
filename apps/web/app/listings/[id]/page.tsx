@@ -1,5 +1,6 @@
 'use client';
 
+import { SavedListings } from '@/app/saved/SavedListings';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PublicListing } from '@pachi/contracts';
@@ -190,6 +191,24 @@ export default function PublicListingDetailPage({ params }: { params: Promise<{ 
   }
 
   const contactButton = (className: string, feedbackId: string, label = 'Contact provider') => <button className={`primary detailContact ${className}`} type="button" disabled={!contactAllowed || contactBusy} aria-busy={contactBusy} aria-describedby={contactState ? feedbackId : undefined} onClick={() => void contact()}>{contactBusy ? label === 'Contact provider' ? 'Opening contact…' : 'Opening inquiry…' : label}<span aria-hidden="true">↗</span></button>;
+  const [intent, setIntent] = useState<'viewing' | 'message' | null>(null);
+  const help = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (state !== 'ready') return;
+    function readIntent() {
+      const hash = window.location.hash;
+      setIntent(hash === '#viewing' ? 'viewing' : hash === '#message' ? 'message' : null);
+    }
+    readIntent();
+    window.addEventListener('hashchange', readIntent);
+    return () => window.removeEventListener('hashchange', readIntent);
+  }, [state]);
+  useEffect(() => {
+    if (intent && state === 'ready') {
+      help.current?.focus({ preventScroll: true });
+      help.current?.scrollIntoView({ block: 'center' });
+    }
+  }, [intent, state]);
   const terms = listing ? offeringFacts(listing) : [];
   const unspecifiedTerms = terms.filter(fact => fact.value === notSpecified).map(fact => fact.label.toLowerCase());
 
@@ -206,10 +225,11 @@ export default function PublicListingDetailPage({ params }: { params: Promise<{ 
           <div className="detailTitleRow"><h1>{listing.title}</h1></div>
           <p className="listingLocation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.3" /></svg>{[listing.location.neighborhood, listing.location.city, listing.location.region].filter(Boolean).join(' · ')}</p>
           <PropertyMetrics listing={listing} />
+          <div id="saved-control"><SavedListings key={listing.id} listingId={listing.id} /></div>
         </header>
         <aside className="detailContactCard" aria-label="Contact this property's provider">
           <div className="detailContactPriceGroup"><p className="detailContactPrice"><Price price={listing.price} /><span>{pricePeriod(listing.price.pricing_period)}</span></p>{listing.price.negotiable === true && <p className="detailNegotiable">Price negotiable</p>}{listing.market_status && <p className={`detailMarketStatus${listing.market_status === 'AVAILABLE' ? ' isAvailable' : ''}`}><span aria-hidden="true" />{marketLabels[listing.market_status] ?? 'Contact provider to confirm'}</p>}</div>
-          <div className="detailContactAction"><p className="detailProviderLabel">Property provider</p><h2>Ask about this property</h2><p className="detailContactHelp">Confirm the terms and availability with the provider.</p>{contactButton(mobileContact ? 'detailInlineContact' : 'detailDesktopContact', mobileContact ? 'mobile-contact-feedback' : 'desktop-contact-feedback', mobileContact ? 'Ask about this property' : 'Contact provider')}{contactState && !mobileContact && <div className="detailDesktopFeedback"><p id="desktop-contact-feedback" className="error" role="status">{contactState}</p>{needsPhone && <Link className="detailAccountLink" href="/account">Go to your account</Link>}</div>}<p className="detailContactPrivacy">Your inquiry starts a conversation in Pachi. Sign-in and account eligibility are required.</p></div>
+          <div className="detailContactAction"><p className="detailProviderLabel">Property provider</p><h2>Ask about this property</h2><p ref={help} tabIndex={-1} className="detailContactHelp">{intent === 'viewing' ? 'Start a conversation, then choose Request a viewing to propose a time.' : intent === 'message' ? 'Start a conversation to write your message to the provider.' : 'Confirm the terms and availability with the provider.'}</p>{contactButton(mobileContact ? 'detailInlineContact' : 'detailDesktopContact', mobileContact ? 'mobile-contact-feedback' : 'desktop-contact-feedback', mobileContact ? 'Ask about this property' : 'Contact provider')}{contactState && !mobileContact && <div className="detailDesktopFeedback"><p id="desktop-contact-feedback" className="error" role="status">{contactState}</p>{needsPhone && <Link className="detailAccountLink" href="/account">Go to your account</Link>}</div>}<p className="detailContactPrivacy">Your inquiry starts a conversation in Pachi. Sign-in and account eligibility are required.</p></div>
           <div className="detailSafety"><BlockControls source="listings" id={listing.id} onCapability={capability} onStart={() => { allowed.current = false; setContactAllowed(false); invalidateContact(); }} onChange={() => invalidateContact()} /></div>
         </aside>
         <div className="detailBody">

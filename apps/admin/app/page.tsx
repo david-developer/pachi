@@ -1,10 +1,34 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { StaffSessionResponse, AuthorityRiskInternalSource } from '@pachi/contracts';
+import type { ListingModerationDecisionResponse, StaffSessionResponse, AuthorityRiskInternalSource } from '@pachi/contracts';
 type VerificationCase = { id: string; state: string; version: number; reason_code: string | null; policy_version: string; valid_until: string | null };
 type ListingPhoto = { id: string; listing_id: string; media_asset_id: string; region: string; listing_title: string | null; status: 'NOT_REVIEWED' | 'APPROVED' | 'CHANGES_REQUIRED' | 'REJECTED'; version: number; reason_code: string | null; is_cover: boolean; attached_at: string };
-type ListingSubmission = { submission_id: string; listing_id: string; revision_id: string; revision_version: number; offering_id: string; offering_version_id: string; submitted_at: string; media_snapshot: Array<{ listing_media_id: string; media_asset_id: string; display_order: number; is_cover: boolean }>; region: string; city: string; neighborhood: string; purpose: string; title: string | null; description: string | null; currency: string; amount_minor: number | string | null; pricing_period: string; available_from: string | null; owner_user_id: string; market_status: string };
+import { amenityCatalog, amenityIds, isAmenityList, type ListingModerationItem as ListingSubmission } from '@pachi/contracts';
+
+type PendingDecision = Readonly<{
+  generation: number;
+  session: StaffSessionResponse;
+  listingId: string;
+  body: string;
+}>;
+
+function SubmittedFacts({ item }: { item: ListingSubmission }) {
+  const facts = item.submitted_property;
+  if (!facts) return <p>Legacy submission without a property snapshot. Request a new submission or reject.</p>;
+  return <section aria-label="Submitted amenities">
+    <h4>Submitted amenities · {facts.property_type}</h4>
+    <p>Provider declarations only. Undeclared amenities are unknown.</p>
+    <dl style={{ maxWidth: 440 }}>
+      {amenityIds(facts.property_type).map(id => {
+        const state = facts.amenities.find(entry => entry.id === id)?.state;
+        return <div key={id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #ddd' }}>
+          <dt>{amenityCatalog[id].en}</dt><dd>{state === 'PRESENT' ? 'Present' : state === 'ABSENT' ? 'Absent' : 'Unknown'}</dd>
+        </div>;
+      })}
+    </dl>
+  </section>;
+}
 type AuthorityCase = { id:string; property_id:string; relationship_id:string|null; principal_id:string|null; subject_scope:string; trigger_kind:string; allegation_kind:string; state:string; version:number; reason_code:string; safe_remediation:string; source_provenance:string; received_at:string|null; source_review_action_id:string|null };
 export default function Page() {
   const [session, setSession] = useState<StaffSessionResponse | null>(null),
@@ -20,6 +44,11 @@ export default function Page() {
   const [assignee, setAssignee] = useState('');
   const [photoQueue, setPhotoQueue] = useState<ListingPhoto[]>([]);
   const [photoReviewStatus, setPhotoReviewStatus] = useState('');
+  const generation = useRef(0);
+  const [acknowledged, setAcknowledged] = useState('');
+  const sending = useRef(false);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [retry, setRetry] = useState<PendingDecision | null>(null);
   const [listingQueue, setListingQueue] = useState<ListingSubmission[]>([]);
   const [listingReviewStatus, setListingReviewStatus] = useState('');
   const [openedListingMedia, setOpenedListingMedia] = useState<string[]>([]);
@@ -73,12 +102,27 @@ export default function Page() {
   }, []);
   useEffect(() => {
     if (!session) return;
+    const expires = Date.parse(session.reauthentication_expires_at);
+    const clear = () => {
+      invalidateQueue();
+      setListingReviewStatus('Refresh the queue after checking your session and any prior decision.');
+    };
+    const timer = setTimeout(clear, Math.max(0, expires - Date.now()));
+    window.addEventListener('pageshow', clear);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pageshow', clear);
+    };
+  }, [session]);
+  useEffect(() => {
+    if (!session) return;
     const deadline = Math.min(
       Date.parse(session.idle_expires_at),
       Date.parse(session.absolute_expires_at),
     );
     const timer = setTimeout(
       () => {
+        invalidateQueue();
         setSession(null);
         setStatus('Session expired. Sign in again.');
       },
@@ -87,6 +131,7 @@ export default function Page() {
     return () => clearTimeout(timer);
   }, [session]);
   async function logout() {
+    invalidateQueue();
     setBusy(true);
     try {
       const r = await fetch('/api/auth/logout', {
@@ -148,32 +193,96 @@ export default function Page() {
       setPhotoReviewStatus('Photo decision recorded. Provider status and readiness can be refreshed.');
     } catch (error) { setPhotoReviewStatus(error instanceof Error ? error.message : 'Photo decision denied. Refresh the queue.'); }
   }
+  function invalidateQueue() {
+    generation.current++;
+    sending.current = false;
+    setDecisionBusy(false);
+    setRetry(null);
+    setAcknowledged('');
+    setListingQueue([]);
+    setOpenedListingMedia([]);
+    setPreviewedListingMedia([]);
+  }
   async function loadListingQueue() {
+    invalidateQueue();
+    if (!session || !(Date.parse(session.reauthentication_expires_at) > Date.now())) {
+      setListingReviewStatus('Reauthenticate to review submissions.');
+      return;
+    }
+    const current = generation.current;
     setListingReviewStatus('Loading submitted revisions…');
     try {
       const response = await fetch('/api/listing-revisions', { cache: 'no-store' });
       const result = await response.json() as { submissions?: ListingSubmission[]; message?: string; error?: string };
       if (!response.ok || !Array.isArray(result.submissions)) throw new Error(result.message ?? result.error ?? 'Listing review queue unavailable');
+      if (current !== generation.current) return;
+      for (const item of result.submissions) {
+        const facts = item.submitted_property;
+        if (!/^[a-f0-9]{64}$/.test(item.review_binding) || (facts !== null &&
+            (!facts || !['LAND','HOUSE','ROOM','APARTMENT','COMMERCIAL'].includes(facts.property_type) ||
+              !isAmenityList(facts.amenities, facts.property_type)))) throw new Error('Invalid submission. Refresh the queue.');
+      }
       setListingQueue(result.submissions);
       setListingReviewStatus(`${result.submissions.length} submitted revisions in your current scope.`);
-    } catch (issue) { setListingReviewStatus(issue instanceof Error ? issue.message : 'Listing review queue unavailable.'); }
+    } catch (issue) { if (current === generation.current) setListingReviewStatus(issue instanceof Error ? issue.message : 'Listing review queue unavailable.'); }
   }
   function reviewMediaKey(submissionId: string, mediaId: string) { return `${submissionId}:${mediaId}`; }
-  async function decideListing(item: ListingSubmission) {
+  function decideListing(item: ListingSubmission) {
+    if (!session || sending.current || retry || !acknowledged || acknowledged !== item.review_binding ||
+        (!item.submitted_property && listingCommand === 'APPROVE_AND_PUBLISH')) return;
+    invalidateQueue();
+    const body = JSON.stringify({
+      review_binding: acknowledged, submission_id: item.submission_id, revision_id: item.revision_id,
+      expected_version: item.revision_version, command: listingCommand,
+      reason_code: listingReasonCode.trim().toUpperCase(), reason_text: listingReasonText.trim(),
+      ...(listingCommand === 'REQUEST_CHANGES' || providerMessage.trim() ? { provider_message: providerMessage.trim() } : {}),
+      idempotency_key: crypto.randomUUID(),
+    });
+    setListingReasonCode('');
+    setListingReasonText('');
+    setProviderMessage('');
+    void sendDecision({ session, generation: generation.current, listingId: item.listing_id, body });
+  }
+
+  async function sendDecision(attempt: PendingDecision) {
+    if (sending.current || attempt.generation !== generation.current || session !== attempt.session) return;
+    if (![session.reauthentication_expires_at, session.idle_expires_at, session.absolute_expires_at]
+      .every(value => Date.parse(value) > Date.now())) {
+      invalidateQueue();
+      setListingReviewStatus('Reauthenticate and refresh the queue.');
+      return;
+    }
+    sending.current = true;
+    setDecisionBusy(true);
+    setRetry(null);
     setListingReviewStatus('Recording listing decision…');
     try {
-      const response = await fetch(`/api/listing-revisions/${encodeURIComponent(item.listing_id)}/decision`, {
+      const response = await fetch(`/api/listing-revisions/${encodeURIComponent(attempt.listingId)}/decision`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
-        body: JSON.stringify({ submission_id: item.submission_id, revision_id: item.revision_id, expected_version: item.revision_version,
-          command: listingCommand, reason_code: listingReasonCode.trim().toUpperCase(), reason_text: listingReasonText.trim(),
-          ...(listingCommand === 'REQUEST_CHANGES' || providerMessage.trim() ? { provider_message: providerMessage.trim() } : {}),
-          idempotency_key: crypto.randomUUID() }),
+        body: attempt.body, signal: AbortSignal.timeout(20_000),
       });
-      const result = await response.json() as { message?: string; error?: string };
-      if (!response.ok) throw new Error(result.message ?? result.error ?? 'Listing decision denied. Refresh the queue.');
-      await loadListingQueue();
+      if (generation.current !== attempt.generation) return;
+      if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+        invalidateQueue();
+        setListingReviewStatus('Request denied. Refresh and verify the outcome before another decision.');
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const result = await response.json() as ListingModerationDecisionResponse;
+      const sent = JSON.parse(attempt.body);
+      if (!result.action_id || result.listing_id !== attempt.listingId || result.submission_id !== sent.submission_id ||
+          result.revision_id !== sent.revision_id || result.command !== sent.command) throw new Error();
+      if (generation.current !== attempt.generation) return;
+      invalidateQueue();
       setListingReviewStatus('Decision recorded for the exact submitted revision.');
-    } catch (issue) { setListingReviewStatus(issue instanceof Error ? issue.message : 'Listing decision denied. Refresh the queue.'); }
+    } catch {
+      if (generation.current !== attempt.generation) return;
+      sending.current = false;
+      setDecisionBusy(false);
+      setRetry(attempt);
+      const sent = JSON.parse(attempt.body);
+      setListingReviewStatus(`Outcome unknown for ${sent.command.replaceAll('_', ' ').toLowerCase()} on revision ${sent.expected_version}. Retry the identical decision or discard it and refresh before making changes.`);
+    }
   }
   async function riskRequest<T=AuthorityCase>(path:string, method:'GET'|'POST', payload?:object):Promise<T> {
     const response=await fetch(`/api/authority-risk-cases${path}`,{method,headers:method==='POST'?{'content-type':'application/json','x-csrf-token':csrf}:{},...(payload?{body:JSON.stringify(payload)}:{}),cache:'no-store'});
@@ -214,7 +323,14 @@ export default function Page() {
             actions require reauthentication within 15 minutes.
           </p>
           <section aria-labelledby="verification-heading"><h2 id="verification-heading">Provider identity cases</h2><p>Use the case ID from the provider submission. Case access and decisions require a current assigned grant. Real evidence intake remains disabled pending E01.</p><label>Case ID<input value={caseId} onChange={(event) => setCaseId(event.target.value)} /></label><button type="button" onClick={() => { void openCase(); }}>Open assigned case</button>{verificationStatus && <p role="status">{verificationStatus}</p>}{session.grants.some(g => g.scope.permissions.includes('admin:permissions_manage')) && <div><label>Officer user ID<input value={assignee} onChange={(event) => setAssignee(event.target.value)} /></label><button type="button" onClick={() => { void assign(); }}>Assign scoped officer</button></div>}{verificationCase && <div><p>State: {verificationCase.state}. Policy: {verificationCase.policy_version}. Version: {verificationCase.version}. {verificationCase.reason_code ? `Reason: ${verificationCase.reason_code}.` : ''}</p>{verificationCase.state === 'PENDING' && <><button type="button" onClick={() => { void readEvidence('GOVERNMENT_ID'); }}>Review government ID sample</button><button type="button" onClick={() => { void readEvidence('LIVE_SELFIE'); }}>Review live selfie sample</button><p>Reviewed: {reviewed.join(', ') || 'none'}</p><label>Decision<select value={outcome} onChange={(event) => { const next = event.target.value as typeof outcome; setOutcome(next); setReason(next === 'VERIFIED' ? 'EVIDENCE_ACCEPTED' : next === 'REJECTED' ? 'SUBJECT_MISMATCH' : 'DOCUMENT_UNREADABLE'); }}><option>NEEDS_RESUBMISSION</option><option>REJECTED</option><option>VERIFIED</option></select></label><label>Reason<select value={reason} onChange={(event) => setReason(event.target.value)}>{(outcome === 'VERIFIED' ? ['EVIDENCE_ACCEPTED'] : outcome === 'REJECTED' ? ['SUBJECT_MISMATCH','POLICY_NOT_MET'] : ['DOCUMENT_UNREADABLE','EVIDENCE_INCOMPLETE']).map(code => <option key={code}>{code}</option>)}</select></label><button type="button" disabled={reviewed.length !== 2} onClick={() => { void decide(); }}>Record decision</button></>}</div>}</section>
-          <section aria-labelledby="listing-review-heading"><h2 id="listing-review-heading">Listing revision moderation</h2><p>Review the exact submitted revision and inspect its approved media when needed. Publication runs current server checks.</p><button type="button" onClick={() => { void loadListingQueue(); }}>Refresh submitted revisions</button>{listingReviewStatus && <p role="status">{listingReviewStatus}</p>}{listingQueue.length > 0 && <><label>Decision<select value={listingCommand} onChange={(event) => setListingCommand(event.target.value as typeof listingCommand)}><option value="REQUEST_CHANGES">Request changes</option><option value="REJECT">Reject</option><option value="APPROVE_AND_PUBLISH">Approve and publish</option></select></label><label>Internal reason code<input value={listingReasonCode} onChange={(event) => setListingReasonCode(event.target.value)} maxLength={64} /></label><label>Internal reason<textarea value={listingReasonText} onChange={(event) => setListingReasonText(event.target.value)} maxLength={2000} rows={3} /></label>{listingCommand !== 'APPROVE_AND_PUBLISH' && <label>Message to provider<textarea value={providerMessage} onChange={(event) => setProviderMessage(event.target.value)} maxLength={1000} rows={3} /></label>}<ul>{listingQueue.map((item) => <li key={item.submission_id}><h3>{item.title || 'Untitled listing'} · {item.region}</h3><p>{item.purpose} · {item.amount_minor ?? 'No amount'} {item.currency} {item.pricing_period.toLowerCase()} · {item.city}, {item.neighborhood} · {item.market_status.replaceAll('_', ' ').toLowerCase()}</p><p>Revision v{item.revision_version} · submitted {new Date(item.submitted_at).toLocaleString()}</p><p>{item.description || 'No description provided.'}</p><p>Availability from {item.available_from || 'not set'}</p><ul>{item.media_snapshot.map((media) => { const key = reviewMediaKey(item.submission_id, media.listing_media_id); const opened = openedListingMedia.includes(key); return <li key={key}><p>{media.is_cover ? 'Cover photo' : `Photo ${media.display_order + 1}`} · {media.media_asset_id}</p>{opened ? <img src={`/api/listing-revisions/${encodeURIComponent(item.submission_id)}/media/${encodeURIComponent(media.listing_media_id)}/variants/640`} alt={`Private submitted photo ${media.display_order + 1}`} width={320} onLoad={() => setPreviewedListingMedia((current) => current.includes(key) ? current : [...current, key])} onError={() => setListingReviewStatus('Private photo preview failed. Reauthenticate and refresh the queue.')} /> : <button type="button" onClick={() => setOpenedListingMedia((current) => [...current, key])}>Open private photo preview</button>}{previewedListingMedia.includes(key) && <span> Previewed</span>}</li>; })}</ul><button type="button" disabled={!/^[A-Z][A-Z0-9_]{2,63}$/.test(listingReasonCode.trim().toUpperCase()) || !listingReasonText.trim() || (listingCommand === 'REQUEST_CHANGES' && providerMessage.trim().length < 10)} onClick={() => { void decideListing(item); }}>Record {listingCommand.replaceAll('_', ' ').toLowerCase()}</button></li>)}</ul></>}</section>
+          <section aria-labelledby="listing-review-heading"><h2 id="listing-review-heading">Listing revision moderation</h2><p>Review the exact submitted revision and inspect its approved media when needed. Publication runs current server checks.</p><button type="button" disabled={decisionBusy || busy} onClick={() => { void loadListingQueue(); }}>{retry ? 'Discard retry and refresh' : 'Refresh submitted revisions'}</button>
+          {retry && <button type="button" onClick={() => { void sendDecision(retry); }}>Retry exact decision</button>}{listingReviewStatus && <p role="status">{listingReviewStatus}</p>}{listingQueue.length > 0 && <><label>Decision<select value={listingCommand} onChange={(event) => { setAcknowledged(''); setListingCommand(event.target.value as typeof listingCommand); }}><option value="REQUEST_CHANGES">Request changes</option><option value="REJECT">Reject</option><option value="APPROVE_AND_PUBLISH">Approve and publish</option></select></label><label>Internal reason code<input value={listingReasonCode} onChange={(event) => setListingReasonCode(event.target.value)} maxLength={64} /></label><label>Internal reason<textarea value={listingReasonText} onChange={(event) => setListingReasonText(event.target.value)} maxLength={2000} rows={3} /></label>{listingCommand !== 'APPROVE_AND_PUBLISH' && <label>Message to provider<textarea value={providerMessage} onChange={(event) => setProviderMessage(event.target.value)} maxLength={1000} rows={3} /></label>}<ul>{listingQueue.map((item) => <li key={item.submission_id}><h3>{item.title || 'Untitled listing'} · {item.region}</h3><p>{item.purpose} · {item.amount_minor ?? 'No amount'} {item.currency} {item.pricing_period.toLowerCase()} · {item.city}, {item.neighborhood} · {item.market_status.replaceAll('_', ' ').toLowerCase()}</p><p>Revision v{item.revision_version} · submitted {new Date(item.submitted_at).toLocaleString()}</p><p>{item.description || 'No description provided.'}</p><p>Availability from {item.available_from || 'not set'}</p><SubmittedFacts item={item} /><ul>{item.media_snapshot.map((media) => { const key = reviewMediaKey(item.review_binding, media.listing_media_id); const opened = openedListingMedia.includes(key); return <li key={key}><p>{media.is_cover ? 'Cover photo' : `Photo ${media.display_order + 1}`} · {media.media_asset_id}</p>{opened ? <img src={`/api/listing-revisions/${encodeURIComponent(item.submission_id)}/media/${encodeURIComponent(media.listing_media_id)}/variants/640`} alt={`Private submitted photo ${media.display_order + 1}`} width={320} onLoad={() => setPreviewedListingMedia((current) => current.includes(key) ? current : [...current, key])} onError={() => setListingReviewStatus('Private photo preview failed. Reauthenticate and refresh the queue.')} /> : <button type="button" onClick={() => setOpenedListingMedia((current) => [...current, key])}>Open private photo preview</button>}{previewedListingMedia.includes(key) && <span> Previewed</span>}</li>; })}</ul>
+            <label style={{ display: 'block', padding: '12px 0' }}>
+              <input type="checkbox" checked={acknowledged === item.review_binding}
+                onChange={event => setAcknowledged(event.target.checked ? item.review_binding : '')} />
+              I reviewed revision {item.revision_version}, its offer, photo list and {item.submitted_property ? "declarations" : "missing property snapshot"}.
+            </label>
+            <button type="button" disabled={acknowledged !== item.review_binding || (!item.submitted_property && listingCommand === 'APPROVE_AND_PUBLISH') || !/^[A-Z][A-Z0-9_]{2,63}$/.test(listingReasonCode.trim().toUpperCase()) || !listingReasonText.trim() || (listingCommand === 'REQUEST_CHANGES' && providerMessage.trim().length < 10)} onClick={() => { void decideListing(item); }}>Record {listingCommand.replaceAll('_', ' ').toLowerCase()}</button></li>)}</ul></>}</section>
           <section aria-labelledby="photo-review-heading"><h2 id="photo-review-heading">Listing photo review</h2><p>Processed photos still need a separate content decision. Only photos in your current listing scope appear here. Open a photo to access its private preview.</p><button type="button" onClick={() => { void loadPhotoQueue(); }}>Refresh pending photos</button>{photoReviewStatus && <p role="status">{photoReviewStatus}</p>}{photoQueue.length > 0 && <><label>Decision<select value={photoOutcome} onChange={(event) => setPhotoOutcome(event.target.value as typeof photoOutcome)}><option>CHANGES_REQUIRED</option><option>REJECTED</option><option>APPROVED</option></select></label><label>Reason code<input value={photoReason} onChange={(event) => setPhotoReason(event.target.value)} maxLength={64} placeholder="UPPERCASE_REASON_CODE" /></label><ul>{photoQueue.map(photo => <li key={photo.id}><p>{photo.listing_title || 'Untitled listing'} · {photo.region} · {photo.is_cover ? 'Cover photo' : 'Photo'} · attached {new Date(photo.attached_at).toLocaleString()}</p><p>Association {photo.id} · version {photo.version}</p>{openPhotoId === photo.id ? <><img src={`/api/listing-photos/${encodeURIComponent(photo.id)}/variants/320`} alt={`Private review preview for ${photo.listing_title || 'listing'}`} width={160} onError={() => setPhotoReviewStatus('Private preview unavailable. Reauthenticate or refresh the queue.')} /><button type="button" disabled={!/^[A-Z][A-Z0-9_]{2,63}$/.test(photoReason.trim().toUpperCase())} onClick={() => { void reviewPhoto(photo); }}>Record {photoOutcome.replaceAll('_', ' ').toLowerCase()}</button></> : <button type="button" onClick={() => setOpenPhotoId(photo.id)}>Open private preview for {photo.id}</button>}</li>)}</ul></>}</section>
           {session.grants.some(g=>g.scope.permissions.includes('authority:risk_decide')) &&
             <section aria-labelledby="risk-heading">

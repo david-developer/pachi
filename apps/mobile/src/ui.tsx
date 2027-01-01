@@ -40,6 +40,7 @@ export const surface = {
 
 export const typography = { heading: "Manrope", body: "DMSans" };
 export function Screen({
+  footer,
   children,
   scroll = true,
   style,
@@ -48,6 +49,7 @@ export function Screen({
   refreshing = false,
 }: {
   children: ReactNode;
+  footer?: ReactNode;
   scroll?: boolean;
   style?: StyleProp<ViewStyle>;
   contentStyle?: StyleProp<ViewStyle>;
@@ -75,6 +77,7 @@ export function Screen({
       ) : (
         <View style={[s.content, contentStyle]}>{children}</View>
       )}
+      {footer}
     </SafeAreaView>
   );
 }
@@ -330,7 +333,9 @@ export function Choice({
                     },
                   ]}
                 >
-                  <Text style={[s.body, { flex: 1, color: surface.ink }]}>{o.label}</Text>
+                  <Text style={[s.body, { flex: 1, color: surface.ink }]}>
+                    {o.label}
+                  </Text>
                   {o.value === value && <Text style={s.body}>✓</Text>}
                 </Pressable>
               ))}

@@ -14,14 +14,21 @@ import type { PublicListing } from "@pachi/contracts";
 export function DiscoveryHeader({
   back = false,
   onBack,
+  floating = false,
+  action,
 }: {
   back?: boolean;
   onBack?: () => void;
+  floating?: boolean;
+  action?: React.ReactNode;
 }) {
   const router = useRouter();
   const { locale, setLocale, t } = useLocale();
   return (
-    <View style={styles.header}>
+    <View
+      pointerEvents={floating ? "box-none" : "auto"}
+      style={[styles.header, floating && styles.floating]}
+    >
       <View style={styles.brandRow}>
         {back && (
           <Pressable
@@ -36,16 +43,19 @@ export function DiscoveryHeader({
             <Icon name="back" />
           </Pressable>
         )}
-        <Brand width={back ? 84 : 128} />
+        {!floating && <Brand width={back ? 84 : 128} />}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("languageLabel")}
-        onPress={() => setLocale(locale === "en" ? "fr" : "en")}
-        style={styles.language}
-      >
-        <Text style={styles.languageText}>{t("language")}</Text>
-      </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("languageLabel")}
+          onPress={() => setLocale(locale === "en" ? "fr" : "en")}
+          style={styles.language}
+        >
+          <Text style={styles.languageText}>{t("language")}</Text>
+        </Pressable>
+        {action}
+      </View>
     </View>
   );
 }
@@ -94,6 +104,7 @@ export function Loading({ more = false }: { more?: boolean }) {
   );
 }
 const styles = StyleSheet.create({
+  floating: { position: "absolute", top: 8, left: 16, right: 16, zIndex: 1 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",

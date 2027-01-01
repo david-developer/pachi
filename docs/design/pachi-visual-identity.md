@@ -143,12 +143,12 @@ Show the content that helps a person decide what to do next. On discovery, it is
 | --- | --- | --- |
 | Canvas and content | `#FFFFFF` | White background with open spacing |
 | Primary ink | `#222321` | Titles, labels and primary information |
-| Secondary ink | `#60635F` | Metadata and complete price terms |
+| Secondary ink | `#5E605C` | Metadata and complete price terms |
 | Quiet surface | `#F5F5F3` | Secondary controls and media fallback |
 | Selected surface | `#E1E3DF` | Selected choices with stronger text and semantic state |
 | Divider | `#E6E6E3` | Decorative separation only |
 | Field boundary | `#858982` | Boundary against white, with stronger focus treatment |
-| Forest | `#0E3B2E` | Wordmark, primary action, focus and active navigation |
+| Forest | `#0E3B2E` | Wordmark, focus and existing actions outside phone Home |
 | Copper | `#C47F56` | Existing architectural detail inside the mark |
 
 Keep the logo artwork unchanged. Let the photography supply most of the color. Retain semantic feedback colors and accessible focus rings. Ivory and sage stay available for existing brand assets and legacy surfaces. Migrate a shared token only after checking all affected screens. Maintain at least 4.5 to 1 for regular text and 3 to 1 for essential control boundaries and indicators. Never rely on color alone.
@@ -170,13 +170,21 @@ These examples guide future work when the feature is in scope. They create no ne
 
 ### Reference for mobile discovery
 
-The reference is the interactive Pachi Mobile Discovery design selected by the owner. Use the proposed screen in the comparison. The older screen on the left and the external inspiration are historical context. Keep private review material and fixtures outside production bundles and tracked assets. The measurements below are sufficient if the private prototype is unavailable.
+Use the proposed view in `Pachi-Mobile-Discovery.html` for discovery and the approved `Pachi-Home-Card-Comparison.html` for the latest Home hierarchy. Compare screenshots of those views, the baseline and the candidate. Keep references private. Missing pixels leave visual fidelity pending owner review even when measurements pass.
+
+Neutral Editorial A in `Pachi-Home-Card-Comparison.html` supersedes earlier phone Home treatments. Use a 99-unit wordmark, manual city or country and language controls, a left-aligned search pill and a separate 44-unit #242523 filter circle. Keep the 10-unit photo radius, 17-unit city headings, a functional plot shortcut when available and four equal destinations. A guest heart opens the protected handoff for that listing. With a secure account binding, a phone-verified member can save or remove directly. Confirm each change from the current account’s private Saved response. Never infer selection from a tap or expose a private session on the public feed.
+
+Use the approved `Pachi-Immersive-Single-Listing-Concept.html` for phone detail. Compare the real reference, baseline and rendered screen. Lead with a full-width photo (303 units high at 390), accessible Back and heart, swipe, count and a full-screen viewer that restores focus. Follow the title and public location with regular 18-unit XAF pricing, the billing period or total and known facts. Show only plot area for land. Keep terms, provider evidence and reviews readable. Distinguish confirmed zero, loading and unavailable reviews. Explain that messaging and viewing continue in a protected web conversation. Opening a listing must never submit an inquiry.
+
+Phone Home uses a white canvas through the top inset, a floating 52–54 unit search control and restrained charcoal actions. The selected purpose uses charcoal semibold text on #F0F0EE with a #D8D9D5 border and exposes its selected state. Keep the green logo. For paired cards at 390, use the compact 168 × 127 crop from the later Home comparison (Neutral Editorial A). The original Discovery archive shows taller photos. Follow each photo with a 14-unit semibold type and public area, a charcoal regular 13-unit amount with XAF and billing period or total, then quieter known facts. Show only plot area for land. Preserve text scaling and let long terms wrap.
 
 - Start with a compact existing logo, a single white search control about 52–54 high and a purpose row. Use All, Rent, Buy and Short let with localized labels. Start fresh browsing on All by omitting the purpose parameter. Respect explicit deep links and previously applied filters.
 - Open the Pachi search sheet in one tap. Keep purpose, city or municipality, property type and maximum XAF budget. Preserve validation, cancel, focus return, keyboard access and the existing results route.
-- Use one heading per populated public city. Show two complete properties when space allows, with 10–12 between images, rounded corners of 16–18 and a near-square crop. Reveal the edge of a third only when one exists. A single listing may span the row.
+- Use one heading per populated public city. Show two complete properties when space allows, with 10–12 between images, rounded corners of 10 and the compact crop scaled to the available width. Reveal the edge of a third only when one exists. A single listing may span the row.
 - Group by the public city returned by the service. Preserve service order within a group, never pad a sparse group, and never replace a missing photo with a photo of another property. Keep the city link and access to all results. Avoid unsupported rankings, hearts, ratings and badges.
-- Keep the full localized amount, XAF and the actual month, night or total together. Preserve long labels and periods. Keep real destinations only. The reference uses Discover, All listings and a language action in the bottom bar.
+- Keep the full localized amount, XAF and the actual month, night or total together. Preserve long labels and periods. Keep real destinations only. Keep All listings accessible from Explore and move the language action to the mast.
 - At 390 × 844 with default text, the prototype starts its first listing row at roughly 218 and shows four complete homes with prices in both languages. Compare using equivalent data, viewport and scroll position. Respect safe areas, text scaling and sparse inventory above pixel targets.
+
+When local suggestions are enabled, ask permission for approximate city only. Offer manual city entry and a nationwide fallback without silently dropping explicit criteria. Never collect, log, transmit or retain precise coordinates. Keep public reviews visible on detail and distinguish confirmed zero from loading, unavailable and failed requests. Count only genuine eligible reviews from completed viewings.
 
 The [Pachi UI skill](../../.agents/skills/pachi-premium-ui/SKILL.md) describes implementation and review. Approval covers the direction. Present the implemented screens separately for owner review.

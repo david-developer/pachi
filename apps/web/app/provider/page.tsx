@@ -1,9 +1,31 @@
 'use client';
 
+import { amenityCatalog, amenityIds, type AmenityDeclaration } from '@pachi/contracts';
 import { useEffect, useRef, useState } from 'react';
 
 type Session = { authenticated: boolean; accountState?: string; participationAllowed?: boolean; csrfToken?: string };
-type Property = { id: string; version: number; property_type: string; region: string; city: string; neighborhood: string; relationship_type: string; bedrooms: number | null; bathrooms: number | null; size_sqm: string | null; furnishing: string | null };
+function AmenityChoices({ type, value, change }: {
+  type: string; value: AmenityDeclaration[]; change: (next: AmenityDeclaration[]) => void;
+}) {
+  return <fieldset>
+    <legend>Amenities</legend>
+    <p className="muted">These declarations can appear publicly. Leave anything you cannot confirm undeclared.</p>
+    {amenityIds(type).map(id => <label key={id}>{amenityCatalog[id].en}
+      <select value={value.find(entry => entry.id === id)?.state ?? ''} onChange={event => {
+        const state = event.target.value;
+        const next = value.filter(entry => entry.id !== id);
+        if (state === 'PRESENT' || state === 'ABSENT') next.push({ id, state });
+        change(next);
+      }}>
+        <option value="">Not declared</option>
+        <option value="PRESENT">Present</option>
+        <option value="ABSENT">Absent</option>
+      </select>
+    </label>)}
+  </fieldset>;
+}
+
+type Property = { amenities?: AmenityDeclaration[]; id: string; version: number; property_type: string; region: string; city: string; neighborhood: string; relationship_type: string; bedrooms: number | null; bathrooms: number | null; size_sqm: string | null; furnishing: string | null };
 type Draft = { id: string; property_id: string; purpose: string; title: string | null; description: string | null; amount_minor: number | null; pricing_period: string; negotiable: boolean; deposit_amount_minor: number | null; advance_months: number | null; minimum_lease_months: number | null; utilities_included: boolean | null; service_charge_amount_minor: number | null; weekly_amount_minor: number | null; minimum_nights: number | null; guest_limit: number | null; check_in_time: string | null; check_out_time: string | null; cleaning_fee_minor: number | null; available_from: string | null; currency: string; publication_status: 'DRAFT' | 'PENDING_REVIEW'; version: number };
 type DraftPhoto = { id: string; media_asset_id: string; display_order: number; is_cover: boolean; status: 'UPLOAD_AUTHORIZED' | 'UPLOADED_QUARANTINED' | 'PROCESSING' | 'READY' | 'FAILED' | 'REJECTED' | 'DELETION_PENDING' | 'DELETED'; review_status: 'NOT_REVIEWED' | 'APPROVED' | 'CHANGES_REQUIRED' | 'REJECTED'; next_action: 'WAIT_FOR_PROCESSING' | 'WAIT_FOR_REVIEW' | 'NONE' | 'REPLACE_PHOTO' | 'RETRY_OR_REMOVE'; mime_type: string | null; size_bytes: number | null; width: number | null; height: number | null; variants: Array<{ width: number; height: number; bytes: number; mime: string }>; failure_code: string | null; retryable: boolean };
 type Readiness = { listing_id: string; publication_status: 'DRAFT' | 'PENDING_REVIEW'; moderation_status: 'NOT_REVIEWED' | 'IN_REVIEW'; revision_id: string; revision_version: number; offering_id: string; offering_version_id: string; can_submit: boolean; checks: Array<{ code: string; field: string; label: string; status: 'READY' | 'BLOCKED'; message: string | null }>; submission: { id: string; submitted_at: string } | null };
@@ -13,6 +35,9 @@ export default function ProviderWorkspace() {
   const [session, setSession] = useState<Session | null>(null); const [properties, setProperties] = useState<Property[]>([]); const [drafts, setDrafts] = useState<Draft[]>([]); const [error, setError] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]); const [photoError, setPhotoError] = useState(''); const [photoProgress, setPhotoProgress] = useState<number | null>(null); const [photoBusy, setPhotoBusy] = useState(false);
   const [readiness, setReadiness] = useState<Readiness | null>(null); const [submissionBusy, setSubmissionBusy] = useState(false); const [publicationStatus, setPublicationStatus] = useState<'DRAFT' | 'PENDING_REVIEW'>('DRAFT');
+  const [creation, setCreation] = useState<AmenityDeclaration[]>([]);
+  const [editing, setEditing] = useState<AmenityDeclaration[]>([]);
+  const [editVersion, setEditVersion] = useState(0);
   const [property, setProperty] = useState({ property_type: 'APARTMENT', region: 'Littoral', city: 'Douala', neighborhood: '', relationship_type: 'OWNER' });
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [specifications, setSpecifications] = useState({ bedrooms: '', bathrooms: '', size_sqm: '', furnishing: '' });
@@ -67,15 +92,19 @@ export default function ProviderWorkspace() {
     finally { setVerificationBusy(false); }
   }
 
-  async function createProperty(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError(''); setMessage(''); try { const response = await fetch('/api/account/properties', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify(property) }); if (!response.ok) throw new Error(); setMessage('Property draft saved.'); await load(); } catch { setError('Property could not be saved. Check the required fields.'); } finally { setBusy(false); } }
+  async function createProperty(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError(''); setMessage(''); try { const response = await fetch('/api/account/properties', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify(creation.length ? { ...property, amenities: creation } : property) }); if (!response.ok) throw new Error(); setCreation([]); setMessage('Property draft saved.'); await load(); } catch { setError('Property could not be saved. Check the required fields.'); } finally { setBusy(false); } }
   function editSpecifications(saved: Property) {
     setEditingPropertyId(saved.id);
+    setEditing(saved.amenities ?? []);
+    setEditVersion(saved.version);
     setSpecifications({ bedrooms: saved.bedrooms?.toString() ?? '', bathrooms: saved.bathrooms?.toString() ?? '', size_sqm: saved.size_sqm ?? '', furnishing: saved.furnishing ?? '' });
     setSpecificationError('');
   }
+  const editingProperty = properties.find(item => item.id === editingPropertyId);
+  const plot = editingProperty?.property_type === 'LAND';
   async function saveSpecifications(event: React.FormEvent) {
     event.preventDefault();
-    const current = properties.find((item) => item.id === editingPropertyId);
+    const current = editingProperty;
     if (!current) { setSpecificationError('This property is no longer available. Refresh the page.'); return; }
     const integer = (value: string) => value.trim() === '' ? null : Number(value);
     const bedrooms = integer(specifications.bedrooms);
@@ -84,9 +113,11 @@ export default function ProviderWorkspace() {
     if ([bedrooms, bathrooms].some((value) => value !== null && (!Number.isSafeInteger(value) || value < 0 || value > 2147483647)) || (size !== null && (!Number.isFinite(size) || size <= 0))) { setSpecificationError('Bedrooms and bathrooms must be nonnegative whole numbers; size must be positive. Your entries are still here.'); return; }
     setSpecificationBusy(true); setSpecificationError(''); setMessage('');
     try {
-      const response = await fetch(`/api/account/properties/${current.id}/specifications`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ expected_version: current.version, bedrooms, bathrooms, size_sqm: size, furnishing: specifications.furnishing || null }) });
+      const response = await fetch(`/api/account/properties/${current.id}/specifications`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ expected_version: editVersion, ...(editing.length || current.amenities?.length ? { amenities: editing } : {}), size_sqm: size, ...(plot ? {} : { bedrooms, bathrooms, furnishing: specifications.furnishing || null }) }) });
       if (!response.ok) throw new Error(response.status === 409 ? 'Property details were invalid, changed elsewhere, or can no longer be edited. Your entries are still here; refresh only after copying them.' : 'Property specifications could not be saved. Your entries are still here; try again.');
       const saved = await response.json() as Property;
+      setEditVersion(saved.version);
+      setEditing(saved.amenities ?? []);
       setProperties((previous) => previous.map((item) => item.id === saved.id ? saved : item));
       setMessage('Property specifications saved.');
       if (editingDraftId && drafts.some((item) => item.id === editingDraftId && item.property_id === saved.id)) await loadReadiness(editingDraftId).catch(() => setSpecificationError('Specifications were saved, but readiness could not be refreshed. Use Refresh checklist.'));
@@ -173,22 +204,30 @@ export default function ProviderWorkspace() {
   if (!session.authenticated) return <main className="shell"><section className="panel"><h1>Provider workspace</h1><p className="muted">Sign in before opening provider tools.</p><a className="primary" href="/api/auth/login?returnTo=/provider">Continue with Pachi</a></section></main>;
   if (!session.participationAllowed) return <main className="shell"><section className="panel"><h1>Provider workspace</h1><p className="muted">Phone ownership is required before provider drafts are available.</p><a className="secondary" href="/account">Return to account</a></section></main>;
     return <main className="workspace"><nav><a href="/provider" className="active">Overview</a><a href="#properties">Properties</a><a href="#drafts">Listing drafts</a><a href="/provider/listings">Availability and freshness</a><a href="/viewings">Your viewings</a><a href="/account">Return to account</a></nav><header><p className="eyebrow">PACHI / PROVIDER WORKSPACE</p><h1>Prepare your inventory</h1><p className="muted">Private drafts are saved to your provider account. Nothing here publishes a listing.</p></header>{message && <p className="successMessage">{message}</p>}{error && <p className="error" role="alert">{error}</p>}<section className="tool" aria-labelledby="provider-verification-title"><h2 id="provider-verification-title">Provider identity verification</h2><p>Provider identity is reviewed separately from property authority. A verified decision does not approve photos or publish a listing.</p><p>{verificationCase ? `Case reference: ${verificationCase.id}` : 'No case reference yet.'}</p><p role="status">{verificationCase ? `Status: ${verificationCase.state}. ${verificationCase.reason_code ? `Reason: ${verificationCase.reason_code}. ` : ''}${verificationCase.valid_until ? `Valid until ${new Date(verificationCase.valid_until).toLocaleDateString()}. ` : ''}Next action: ${verificationCase.next_action.replaceAll('_', ' ').toLowerCase()}.` : 'Status: not started. Next action: submit identity evidence when intake is available.'}</p><p>Real identity documents cannot be collected until the approved privacy notice, document list and retention schedule are recorded. Do not send real documents in this development workspace. A synthetic sample decision does not activate a real provider profile or qualify a listing outside isolated tests.</p>{syntheticIntakeAvailable && (!verificationCase || ['SUBMIT_CORRECTION', 'SUBMIT_NEW_CASE', 'RENEW'].includes(verificationCase.next_action)) && <div><label>Declared provider capacity<select value={verificationCapacity} onChange={(event) => setVerificationCapacity(event.target.value)}><option>OWNER</option><option>INDEPENDENT_AGENT</option><option>PROPERTY_MANAGER</option></select></label><button className="secondary" type="button" disabled={verificationBusy} onClick={() => { void submitSyntheticVerification(); }}>{verificationBusy ? 'Submitting…' : 'Submit synthetic sample case'}</button></div>}{verificationMessage && <p role="status">{verificationMessage}</p>}<button className="linkButton" type="button" onClick={() => { void fetch('/api/account/provider/verification', { cache: 'no-store' }).then(async response => { if (response.ok) setVerificationCase((await response.json() as {case: VerificationCase | null}).case); }); }}>Refresh verification status</button></section><section id="properties" className="workspaceGrid"><div className="tool"><h2>New property</h2><form onSubmit={(event) => { void createProperty(event); }}>
-<label>Property type<select value={property.property_type} onChange={(e) => setProperty({ ...property, property_type: e.target.value })}><option>APARTMENT</option><option>HOUSE</option><option>ROOM</option><option>LAND</option><option>COMMERCIAL</option></select></label>
+<label>Property type<select value={property.property_type} onChange={(e) => {
+  const type = e.target.value;
+  setCreation(creation.filter(entry => amenityIds(type).includes(entry.id)));
+  setProperty({ ...property, property_type: type });
+}}><option>APARTMENT</option><option>HOUSE</option><option>ROOM</option><option>LAND</option><option>COMMERCIAL</option></select></label>
 <label>Region<select value={property.region} onChange={(e) => setProperty({ ...property, region: e.target.value })}><option>Littoral</option><option>Southwest</option></select></label>
 <label>City<input value={property.city} onChange={(e) => setProperty({ ...property, city: e.target.value })} required /></label>
 <label>Neighborhood<input value={property.neighborhood} onChange={(e) => setProperty({ ...property, neighborhood: e.target.value })} required /></label>
+<AmenityChoices type={property.property_type} value={creation} change={setCreation} />
 <button className="primary" disabled={busy}>Save property</button>
 </form></div><div className="tool"><h2>Your properties</h2>
-{properties.length ? <ul>{properties.map((item) => <li key={item.id}><strong>{item.property_type}</strong><span>{item.city} · {item.neighborhood}</span>{drafts.some((draftItem) => draftItem.property_id === item.id) && <span>Drafts: {drafts.filter((draftItem) => draftItem.property_id === item.id).map((draftItem) => draftItem.title || 'Untitled draft').join(', ')}</span>}<button className="linkButton" type="button" onClick={() => editSpecifications(item)}>Edit specifications</button></li>)}</ul> : <p className="muted">No properties saved yet.</p>}
+{properties.length ? <ul>{properties.map((item) => <li key={item.id}><strong>{item.property_type}</strong><span>{item.city} · {item.neighborhood}</span>{drafts.some((draftItem) => draftItem.property_id === item.id) && <span>Drafts: {drafts.filter((draftItem) => draftItem.property_id === item.id).map((draftItem) => draftItem.title || 'Untitled draft').join(', ')}</span>}<button className="linkButton" type="button" disabled={specificationBusy} onClick={() => editSpecifications(item)}>Edit specifications</button></li>)}</ul> : <p className="muted">No properties saved yet.</p>}
 {editingPropertyId && <form aria-label="Edit property specifications" onSubmit={(event) => { void saveSpecifications(event); }}>
   <h3>Property specifications</h3>
-  <p className="muted">Enter only physical details you know. The current checklist needs at least one of bedrooms, bathrooms, size or furnishing.</p>
+  <p className="muted">{plot ? 'Enter the plot size if known. Amenity declarations alone do not meet the specifications requirement.' : 'Enter only physical details you know. The current checklist needs at least one of bedrooms, bathrooms, size or furnishing.'}</p>
   {specificationError && <p className="error" role="alert">{specificationError}</p>}
   <fieldset disabled={specificationBusy}>
-    <label>Bedrooms<input type="number" min="0" step="1" value={specifications.bedrooms} onChange={(event) => setSpecifications({ ...specifications, bedrooms: event.target.value })} /></label>
-    <label>Bathrooms<input type="number" min="0" step="1" value={specifications.bathrooms} onChange={(event) => setSpecifications({ ...specifications, bathrooms: event.target.value })} /></label>
+    {!plot && <>
+      <label>Bedrooms<input type="number" min="0" step="1" value={specifications.bedrooms} onChange={(event) => setSpecifications({ ...specifications, bedrooms: event.target.value })} /></label>
+      <label>Bathrooms<input type="number" min="0" step="1" value={specifications.bathrooms} onChange={(event) => setSpecifications({ ...specifications, bathrooms: event.target.value })} /></label>
+    </>}
     <label>Size in square metres<input type="number" min="0" step="any" value={specifications.size_sqm} onChange={(event) => setSpecifications({ ...specifications, size_sqm: event.target.value })} /></label>
-    <label>Furnishing<select value={specifications.furnishing} onChange={(event) => setSpecifications({ ...specifications, furnishing: event.target.value })}><option value="">Not specified</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select></label>
+    {!plot && <label>Furnishing<select value={specifications.furnishing} onChange={(event) => setSpecifications({ ...specifications, furnishing: event.target.value })}><option value="">Not specified</option><option value="FURNISHED">Furnished</option><option value="UNFURNISHED">Unfurnished</option><option value="PARTLY_FURNISHED">Partly furnished</option></select></label>}
+    {editingProperty && <AmenityChoices type={editingProperty.property_type} value={editing} change={setEditing} />}
     <button className="primary" type="submit">{specificationBusy ? 'Saving…' : 'Save specifications'}</button>
     <button className="secondary" type="button" onClick={() => { setEditingPropertyId(null); setSpecificationError(''); }}>Cancel</button>
   </fieldset>

@@ -49,3 +49,19 @@ void test('builds Cognito managed logout URL separately from the local sign-out 
     if (previous.logout) process.env.COGNITO_LOGOUT_URI = previous.logout; else delete process.env.COGNITO_LOGOUT_URI;
   }
 });
+
+void test('Saved localhost POST checks origin and CSRF independently', async () => {
+  const { NextRequest } = await import('next/server.js');
+  const site = 'http://localhost:3157';
+  const numeric = 'http://127.0.0.1:3157';
+  const request = (url: string, origin: string, token: string) =>
+    new NextRequest(url + '/api/account/saved-listings', {
+      method: 'POST', headers: { origin, 'x-csrf-token': token },
+    });
+  const normalized = request(numeric, numeric, 'fixture');
+  assert.equal(new URL(normalized.url).origin, site);
+  assert.equal(await csrfValid(normalized, 'fixture'), false);
+  assert.equal(await csrfValid(request(site, site, 'fixture'), 'fixture'), true);
+  assert.equal(await csrfValid(request(site, site, 'wrong'), 'fixture'), false);
+  assert.equal(await csrfValid(request(site, 'http://localhost:3158', 'fixture'), 'fixture'), false);
+});

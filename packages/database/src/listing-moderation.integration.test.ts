@@ -26,6 +26,8 @@ void integration('publishes the exact submitted revision once and is idempotent'
     const published = await moderation.decide(fixture.staff, fixture.listingId, input);
     assert.equal(published.publication_status, 'PUBLISHED');
     assert.equal(published.moderation_status, 'APPROVED');
+    await assert.rejects(moderation.decide(fixture.staff, fixture.listingId, { ...input, expectedVersion: input.expectedVersion+1 }), { code: 'IDEMPOTENCY_KEY_REUSED' });
+    await assert.rejects(moderation.decide(fixture.staff, fixture.listingId, { ...input, reviewBinding: '0'.repeat(64) }), { code: 'IDEMPOTENCY_KEY_REUSED' });
     const repeated = await moderation.decide(fixture.staff, fixture.listingId, input);
     assert.equal(repeated.idempotent, true);
     assert.equal(repeated.action_id, published.action_id);
@@ -173,6 +175,9 @@ void integration('publication remains fail-closed for current eligibility and st
     { name: 'stale offering version', expected: 'STALE_VERSION', mutate: async (client, fixture) => { const next=await client<{id:string;offering_id:string}[]>`INSERT INTO offering_versions(offering_id,version,currency,amount_minor,pricing_period,available_from,created_by_user_id) SELECT offering_id,2,currency,amount_minor,pricing_period,available_from,created_by_user_id FROM offering_versions WHERE id=${fixture.offeringVersionId} RETURNING id,offering_id`; await client`UPDATE offerings SET current_version_id=${next[0]!.id} WHERE id=${next[0]!.offering_id}`; } },
     { name: 'media processing incomplete', mutate: async (client, fixture) => { await client`UPDATE media_assets SET lifecycle='PROCESSING' WHERE id=(SELECT media_asset_id FROM listing_media WHERE listing_id=${fixture.listingId} LIMIT 1)`; } },
     { name: 'media approval missing', mutate: async (client, fixture) => { await client`UPDATE listing_media SET review_status='NOT_REVIEWED' WHERE listing_id=${fixture.listingId}`; } },
+    { name: 'submitted amenities changed', expected: 'STALE_VERSION', mutate: async (client, fixture) => {
+      await client`UPDATE properties SET amenities='[{"id":"FENCED","state":"ABSENT"}]' WHERE id=(SELECT property_id FROM listings WHERE id=${fixture.listingId})`;
+    } },
     { name: 'submitted media removed', expected: 'STALE_VERSION', mutate: async (client, fixture) => { await client`UPDATE listing_media SET removed_at=statement_timestamp() WHERE listing_id=${fixture.listingId}`; } },
     { name: 'cover missing', expected: 'STALE_VERSION', mutate: async (client, fixture) => { await client`UPDATE listing_media SET is_cover=false WHERE listing_id=${fixture.listingId}`; } },
     { name: 'market not discoverable', expected: 'LISTING_MARKET_STATUS_INVALID', mutate: async (client, fixture) => { await client`UPDATE listings SET market_status='RENTED' WHERE id=${fixture.listingId}`; } },
@@ -269,22 +274,25 @@ void integration('reject is terminal for the submitted episode and concurrent de
   }
 });
 
-type Fixture = { ownerId: string; listingId: string; staff: StaffPrincipal; revisionId: string; offeringVersionId: string };
+const reviews = new Map<string,string>();
+type Fixture = { client: ReturnType<typeof createDatabase>['client']; ownerId: string; listingId: string; staff: StaffPrincipal; revisionId: string; offeringVersionId: string };
 
-async function createFixture(client: ReturnType<typeof createDatabase>['client']): Promise<Fixture> {
+async function createFixture(client: ReturnType<typeof createDatabase>['client'], sharedId?: string): Promise<Fixture> {
   const users = await client<{id:string}[]>`INSERT INTO users(account_state,display_name) VALUES ('ACTIVE','Synthetic owner'),('ACTIVE','Synthetic moderator') RETURNING id`;
   const ownerId = users[0]!.id;
   const moderatorId = users[1]!.id;
-  await client`INSERT INTO phone_contacts(user_id,normalized_e164,verified_at,verification_version) VALUES (${ownerId},'+237690001001',now(),1)`;
+  await client`INSERT INTO phone_contacts(user_id,normalized_e164,verified_at,verification_version) VALUES (${ownerId},${sharedId ? '+237690001002' : '+237690001001'},now(),1)`;
   const profile = await client<{id:string}[]>`INSERT INTO provider_profiles(user_id,provider_types,display_name,state,verification_status) VALUES (${ownerId},ARRAY['OWNER'],'Synthetic owner','ACTIVE','VERIFIED') RETURNING id`;
   const account = await client<{id:string}[]>`INSERT INTO provider_accounts(provider_profile_id,state) VALUES (${profile[0]!.id},'ACTIVE') RETURNING id`;
-  const identity = await client<{id:string}[]>`INSERT INTO auth_identities(user_id,issuer,subject,provider) VALUES (${moderatorId},'https://synthetic.staff','moderator','LOCAL_TEST') RETURNING id`;
+  const identity = await client<{id:string}[]>`INSERT INTO auth_identities(user_id,issuer,subject,provider) VALUES (${moderatorId},'https://synthetic.staff',${sharedId ? 'second-moderator' : 'moderator'},'LOCAL_TEST') RETURNING id`;
   const originJti = randomUUID();
   const session = await client<{id:string}[]>`INSERT INTO staff_sessions(user_id,identity_id,issuer,app_client_id,origin_jti,security_version,authenticated_at,mfa_method,last_seen_at,absolute_expires_at,idle_expires_at,token_expires_at,access_token_ciphertext,refresh_token_ciphertext) VALUES (${moderatorId},${identity[0]!.id},'https://synthetic.staff','synthetic-client',${originJti},0,statement_timestamp(),'COGNITO_REQUIRED_TOTP',statement_timestamp(),statement_timestamp()+interval '1 hour',statement_timestamp()+interval '30 minutes',statement_timestamp()+interval '10 minutes',decode('00','hex'),decode('00','hex')) RETURNING id`;
   const scope = { kind: 'region', id: 'Littoral', permissions: ['listing:moderate'] };
   await client`INSERT INTO staff_grants(user_id,role,permission_scope,expires_at,granted_by,reason) VALUES (${moderatorId},'LISTING_MODERATOR',${JSON.stringify(scope)}::jsonb,statement_timestamp()+interval '1 hour','synthetic','listing moderation integration')`;
   const properties = new PropertyDraftStore(client);
-  const property = await properties.createProperty(ownerId, { propertyType:'APARTMENT', region:'Littoral', city:'Douala', neighborhood:'Akwa', bedrooms:2, relationshipType:'OWNER' });
+  if (sharedId) await client`INSERT INTO provider_property_relationships(property_id,provider_account_id,relationship_type)
+    VALUES (${sharedId},${account[0]!.id},'OWNER')`;
+  const property = sharedId ? { id: sharedId } : await properties.createProperty(ownerId, { propertyType:'APARTMENT', region:'Littoral', city:'Douala', neighborhood:'Akwa', bedrooms:2, relationshipType:'OWNER' });
   const draft = await properties.createDraft(ownerId, { propertyId:property.id, purpose:'RENT', title:'Synthetic listing', description:'A complete synthetic listing for moderation', amountMinor:200000, availableFrom:'2026-10-01' });
   const verificationCase = await client<{id:string}[]>`INSERT INTO verification_cases(provider_profile_id,applicant_user_id,verification_type,state,policy_version,idempotency_key,submitted_at,valid_until) VALUES (${profile[0]!.id},${ownerId},'PROVIDER_IDENTITY','VERIFIED','provider-identity-synthetic-v1',${randomUUID()},statement_timestamp(),statement_timestamp()+interval '1 year') RETURNING id`;
   await client`INSERT INTO verification_claims(provider_profile_id,claim_type,status,source_case_id,valid_from,valid_until) VALUES (${profile[0]!.id},'PROVIDER_IDENTITY','VERIFIED',${verificationCase[0]!.id},statement_timestamp(),statement_timestamp()+interval '1 year')`;
@@ -295,13 +303,108 @@ async function createFixture(client: ReturnType<typeof createDatabase>['client']
   await new AuthorityRiskStore(client).evaluate(relationship[0]!.id);
   const principal = await client<{authenticated_at:Date;absolute_expires_at:Date;idle_expires_at:Date;token_expires_at:Date}[]>`SELECT authenticated_at,absolute_expires_at,idle_expires_at,token_expires_at FROM staff_sessions WHERE id=${session[0]!.id}`;
   const staff = { row: { id:session[0]!.id, user_id:moderatorId, issuer:'https://synthetic.staff', app_client_id:'synthetic-client', origin_jti:originJti, authenticated_at:principal[0]!.authenticated_at, absolute_expires_at:principal[0]!.absolute_expires_at, idle_expires_at:principal[0]!.idle_expires_at, token_expires_at:principal[0]!.token_expires_at, identity_id:identity[0]!.id, access_token_ciphertext:Buffer.from([0]), refresh_token_ciphertext:Buffer.from([0]), display_name:'Synthetic moderator' }, grants: [] } as unknown as StaffPrincipal;
-  return { ownerId, listingId:draft.id, staff, revisionId:draft.revisionId, offeringVersionId:draft.offeringVersionId };
+  return { client, ownerId, listingId:draft.id, staff, revisionId:draft.revisionId, offeringVersionId:draft.offeringVersionId };
 }
 
 async function submit(fixture: Fixture, submissions: ListingSubmissionStore, revisionId=fixture.revisionId, offeringVersionId=fixture.offeringVersionId) {
-  return submissions.submit(fixture.ownerId, fixture.listingId, { revisionId, offeringVersionId, idempotencyKey:randomUUID(), requestId:randomUUID() });
+  const result = await submissions.submit(fixture.ownerId, fixture.listingId, { revisionId, offeringVersionId, idempotencyKey:randomUUID(), requestId:randomUUID() });
+  if (result.submission) {
+    const queue = await new ListingModerationStore(fixture.client, submissions).queue(fixture.staff);
+    const item = queue.find(row => row.submission_id === result.submission?.id);
+    assert.ok(item);
+    reviews.set(item.submission_id, item.review_binding);
+  }
+  return result;
 }
 
 function decision(submissionId: string, revisionId: string, expectedVersion: number, command: 'REQUEST_CHANGES' | 'REJECT' | 'APPROVE_AND_PUBLISH') {
-  return { submissionId, revisionId, expectedVersion, command, reasonCode:command === 'REQUEST_CHANGES' ? 'CORRECTION_REQUIRED' : 'CONTENT_REVIEWED', reasonText:command === 'REQUEST_CHANGES' ? 'Listing needs a correction.' : 'Synthetic moderation decision recorded.', providerMessage:command === 'REQUEST_CHANGES' ? 'Please correct the listing details.' : undefined, idempotencyKey:randomUUID(), requestId:randomUUID() };
+  return { reviewBinding: reviews.get(submissionId)!, submissionId, revisionId, expectedVersion, command, reasonCode:command === 'REQUEST_CHANGES' ? 'CORRECTION_REQUIRED' : 'CONTENT_REVIEWED', reasonText:command === 'REQUEST_CHANGES' ? 'Listing needs a correction.' : 'Synthetic moderation decision recorded.', providerMessage:command === 'REQUEST_CHANGES' ? 'Please correct the listing details.' : undefined, idempotencyKey:randomUUID(), requestId:randomUUID() };
 }
+
+void integration('requested amenity-only correction resubmits with unchanged title and new immutable review', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const f = await createFixture(client);
+    const submissions = new ListingSubmissionStore(client, true);
+    const store = new ListingModerationStore(client, submissions);
+    const first = await submit(f, submissions);
+    assert.ok(first.submission);
+    const old = (await store.queue(f.staff))[0]!;
+    assert.deepEqual(old.submitted_property, { property_type: 'APARTMENT', amenities: [] });
+    await assert.rejects(client`UPDATE listing_submissions SET submitted_property=NULL WHERE id=${old.submission_id}`);
+    await store.decide(f.staff, f.listingId, decision(old.submission_id, old.revision_id, old.revision_version, 'REQUEST_CHANGES'));
+    const properties = new PropertyDraftStore(client);
+    const property = (await properties.properties(f.ownerId))[0]!;
+    const entries = [{ id: 'FENCED', state: 'ABSENT' }];
+    await properties.updateSpecifications(f.ownerId, property.id, { expectedVersion: property.version, amenities: entries });
+    const ready = await submissions.readiness(f.ownerId, f.listingId);
+    assert.notEqual(ready.revisionId, old.revision_id);
+    await submit(f, submissions, ready.revisionId, ready.offeringVersionId);
+    const queue = await store.queue(f.staff);
+    assert.equal(queue.length, 1);
+    const next = queue[0]!;
+    assert.equal(next.title, old.title);
+    assert.deepEqual(next.submitted_property?.amenities, entries);
+    await assert.rejects(store.preview(f.staff, old.submission_id, old.media_snapshot[0]!.listing_media_id, 320, randomUUID(),
+      async () => assert.fail('Historical media must not be read')), { code: 'RESOURCE_SCOPE_DENIED' });
+    const approval = decision(next.submission_id, next.revision_id, next.revision_version, 'APPROVE_AND_PUBLISH');
+    await assert.rejects(store.decide(f.staff, f.listingId, { ...approval, reviewBinding: old.review_binding }), { code: 'STALE_VERSION' });
+    assert.equal((await store.decide(f.staff, f.listingId, approval)).publication_status, 'PUBLISHED');
+  } finally {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    await client.end();
+  }
+});
+
+void integration('shared property correction revises only the acting provider draft', async () => {
+  const { client } = createDatabase(process.env.DATABASE_TEST_URL!);
+  try {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    const properties = new PropertyDraftStore(client);
+    const first = await createFixture(client);
+    const property = (await properties.properties(first.ownerId))[0]!;
+    const other = await createFixture(client, property.id);
+    const submissions = new ListingSubmissionStore(client, true);
+    const store = new ListingModerationStore(client, submissions);
+    for (const row of await client`SELECT id FROM provider_property_relationships WHERE property_id=${property.id}`) {
+      await new AuthorityRiskStore(client).evaluate(row.id);
+    }
+    for (const f of [first, other]) {
+      const result = await submit(f, submissions);
+      assert.ok(result.submission);
+      await store.decide(f.staff, f.listingId, decision(result.submission.id, f.revisionId,
+        result.readiness.revisionVersion, 'REQUEST_CHANGES'));
+    }
+    const history = () => client`SELECT to_jsonb(s) AS snapshot,to_jsonb(a) AS action
+      FROM listing_submissions s JOIN listing_revision_moderation_actions a ON a.submission_id=s.id
+      ORDER BY s.id`;
+    const old = await history();
+    assert.equal(old.length, 2);
+    const read = (id: string) => client`SELECT r.id,r.title,r.created_by_user_id,l.updated_at,o.current_version_id
+      FROM listings l JOIN listing_revisions r ON l.current_revision_id=r.id
+      JOIN offerings o ON o.listing_id=l.id WHERE l.id=${id}`;
+    const before = await read(other.listingId);
+    const entries = [{ id: 'FENCED', state: 'ABSENT' }];
+    await properties.updateSpecifications(first.ownerId, property.id, { expectedVersion: property.version, amenities: entries });
+    const [changed] = await read(first.listingId);
+    assert.notEqual(changed!.id, first.revisionId);
+    assert.equal(changed!.created_by_user_id, first.ownerId);
+    assert.deepEqual(await read(other.listingId), before);
+    await assert.rejects(properties.updateDraft(first.ownerId, other.listingId, {}), { code: 'DRAFT_SCOPE_DENIED' });
+    const next = await properties.updateDraft(other.ownerId, other.listingId, {});
+    assert.notEqual(next.revisionId, other.revisionId);
+    const [revised] = await read(other.listingId);
+    assert.equal(revised!.created_by_user_id, other.ownerId);
+    assert.equal(revised!.title, before[0]!.title);
+    const result = await submit(other, submissions, next.revisionId, next.offeringVersionId);
+    assert.ok(result.submission);
+    const review = (await store.queue(other.staff)).find(row => row.submission_id === result.submission!.id);
+    assert.deepEqual(review?.submitted_property?.amenities, entries);
+    assert.equal(review?.revision_id, next.revisionId);
+    assert.deepEqual(await history(), old);
+  } finally {
+    await client`TRUNCATE users RESTART IDENTITY CASCADE`;
+    await client.end();
+  }
+});

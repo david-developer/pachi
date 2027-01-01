@@ -60,6 +60,7 @@ export class ListingSubmissionStore {
 
       const media = await this.media(tx, listingId, !alreadyLocked);
       const mediaSnapshot = JSON.stringify(media.map((item) => ({ listing_media_id: item.listing_media_id, media_asset_id: item.media_asset_id, display_order: item.display_order, is_cover: item.is_cover })));
+      // The INSERT trigger captures submitted_property from the locked property.
       const inserted = await tx<DbSubmission[]>`INSERT INTO listing_submissions (listing_id, listing_revision_id, offering_id, offering_version_id, provider_property_relationship_id, submitted_by_user_id, idempotency_key, media_snapshot) SELECT ${listingId}, ${listing.revision_id}, ${listing.offering_id}, ${listing.offering_version_id}, ${listing.relationship_id}, ${userId}, ${input.idempotencyKey}, ${mediaSnapshot}::jsonb WHERE EXISTS (SELECT 1 FROM listings WHERE id = ${listingId} AND current_revision_id = ${input.revisionId} AND publication_status = 'DRAFT') RETURNING id, listing_id, listing_revision_id, offering_version_id, submitted_at, media_snapshot`;
       const submission = inserted[0];
       if (!submission) throw new IdentityError('SUBMISSION_FAILED', 'Listing could not be submitted');
@@ -81,7 +82,7 @@ export class ListingSubmissionStore {
 
   private async evaluateLoaded(tx: postgres.TransactionSql, provider: ProviderRow, listing: ListingRow, lockMedia: boolean): Promise<ListingReadiness> {
     const media = await this.media(tx, listing.id, lockMedia);
-    const submissionRows = await tx<DbSubmission[]>`SELECT id, listing_id, listing_revision_id, offering_version_id, submitted_at, media_snapshot FROM listing_submissions WHERE listing_id = ${listing.id} ORDER BY submitted_at DESC LIMIT 1`;
+    const submissionRows = await tx<DbSubmission[]>`SELECT id, listing_id, listing_revision_id, offering_version_id, submitted_at, media_snapshot FROM listing_submissions WHERE listing_id = ${listing.id} AND listing_revision_id = ${listing.revision_id} AND offering_version_id = ${listing.offering_version_id}`;
     const checks: ListingReadinessCheck[] = [];
     const add = (code: string, field: string, label: string, ok: boolean, message: string) => checks.push({ code, field, label, status: ok ? 'READY' : 'BLOCKED', message: ok ? null : message });
     const expectedPeriod = listing.purpose === 'RENT' ? 'MONTHLY' : listing.purpose === 'SALE' ? 'TOTAL' : 'NIGHTLY';

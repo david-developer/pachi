@@ -1,3 +1,4 @@
+import { isAmenityList } from "@pachi/contracts";
 import type {
   PublicListing,
   PublicListingMedia,
@@ -329,11 +330,14 @@ export function createMarketplaceClient(
     async reputation(
       id: string,
       signal?: AbortSignal,
+      cursor?: string,
     ): Promise<ReviewPublishedListResponse> {
       if (!uuid.test(id)) throw new MarketplaceError("missing");
+      if (cursor !== undefined && !uuid.test(cursor)) malformed();
       return projectReputation(
         await request(
-          `/public/listings/${encodeURIComponent(id)}/reviews`,
+          `/public/listings/${encodeURIComponent(id)}/reviews` +
+            (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
           signal,
         ),
       );
@@ -403,7 +407,7 @@ function text(value: unknown): string {
   if (typeof value !== "string") return malformed();
   return value;
 }
-function identifier(value: unknown): string {
+export function identifier(value: unknown): string {
   const id = text(value);
   if (!uuid.test(id)) malformed();
   return id;
@@ -454,7 +458,7 @@ function cursorOrNull(value: unknown): boolean {
 }
 
 /** Explicit projection is a second boundary against accidentally bundling new private API fields. */
-function projectListing(value: unknown): PublicListing {
+export function projectListing(value: unknown): PublicListing {
   const row = record(value),
     price = record(row.price),
     terms = record(row.terms),
@@ -471,6 +475,9 @@ function projectListing(value: unknown): PublicListing {
     size !== null &&
     (!/^\d+(?:\.\d+)?$/.test(size) || !Number.isFinite(Number(size)))
   )
+    malformed();
+  const amenities = property.amenities;
+  if (amenities !== undefined && !isAmenityList(amenities, text(property.property_type)))
     malformed();
   const furnishing = nullableText(property.furnishing);
   if (furnishing !== null && !choices.furnishing.includes(furnishing as never))
@@ -500,10 +507,15 @@ function projectListing(value: unknown): PublicListing {
   let confirmed: string | null | undefined;
   if (row.last_confirmed_at !== undefined) {
     confirmed = nullableText(row.last_confirmed_at);
-    if (confirmed !== null && (
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(confirmed) ||
-      !isDate(confirmed.slice(0, 10)) || !Number.isFinite(Date.parse(confirmed))
-    )) malformed();
+    if (
+      confirmed !== null &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+        confirmed,
+      ) ||
+        !isDate(confirmed.slice(0, 10)) ||
+        !Number.isFinite(Date.parse(confirmed)))
+    )
+      malformed();
   }
   const media = (row.media as unknown[]).map((value): PublicListingMedia => {
     const item = record(value);
@@ -551,6 +563,7 @@ function projectListing(value: unknown): PublicListing {
     },
     property: {
       property_type: text(property.property_type),
+      ...(amenities === undefined ? {} : { amenities }),
       bedrooms: nullableWhole(property.bedrooms),
       bathrooms: nullableWhole(property.bathrooms),
       size_sqm: size,

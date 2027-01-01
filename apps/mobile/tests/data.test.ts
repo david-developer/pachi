@@ -546,3 +546,15 @@ void test("only a classified page 400 requires a cursor restart", async () => {
     await assert.rejects(client.search(), code("unavailable"));
   }
 });
+
+void test("amenity declarations retain negatives and reject invalid public facts", async () => {
+  const water = { id: "WATER_CONNECTION", state: "ABSENT" };
+  const withAmenities = (amenities: unknown) =>
+    clientFor({ ...listing, property: { ...listing.property, property_type: "LAND", amenities } }).detail(id);
+  assert.deepEqual((await withAmenities([water])).property.amenities, [water]);
+  assert.equal((await withAmenities(undefined)).property.amenities, undefined);
+  for (const bad of [
+    null, {}, [water, water], [{ ...water, state: "UNKNOWN" }],
+    [{ ...water, id: "AIR_CONDITIONING" }], [{ ...water, note: "unexpected" }],
+  ]) await assert.rejects(withAmenities(bad), code("unavailable"));
+});

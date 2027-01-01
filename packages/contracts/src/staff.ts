@@ -65,6 +65,8 @@ export type ListingPhotoReviewItem = {
   attached_at: string;
 };
 export type ListingModerationItem = {
+  submitted_property: { property_type: import('./property.js').PropertyType; amenities: import('./amenities.js').AmenityDeclaration[] } | null;
+  review_binding: string;
   submission_id: string;
   listing_id: string;
   revision_id: string;
@@ -87,6 +89,7 @@ export type ListingModerationItem = {
   market_status: string;
 };
 export type ListingModerationDecisionRequest = {
+  review_binding: string;
   submission_id: string;
   revision_id: string;
   expected_version: number;

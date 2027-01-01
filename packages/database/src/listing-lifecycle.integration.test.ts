@@ -796,6 +796,8 @@ for (const race of races)
           b,
           new ListingSubmissionStore(b, true),
         ).decide(staff, f.listingId, {
+          reviewBinding: (await new ListingModerationStore(f.client, new ListingSubmissionStore(f.client, true))
+            .queue(staff)).find(row => row.submission_id === s.id)!.review_binding,
           submissionId: s.id,
           revisionId: s.revision_id,
           expectedVersion: rev,

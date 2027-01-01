@@ -3,43 +3,39 @@ import type { PublicListingQuery } from "@pachi/contracts";
 import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path, Circle, Rect, Ellipse } from "react-native-svg";
 import { useLocale } from "../../locale";
-import { colors, surface, typography } from "../../ui";
+import { surface as shared, typography } from "../../ui";
 import { usePurposeTabs } from "./usePurposeTabs";
 
-export { surface };
+export const surface = { ...shared, secondary: "#5e605c", action: "#242523" };
 
 const artwork = {
+  saved: <Path d="M12 21 3 12C-2 5 6 0 12 6c6-6 14-1 9 6Z" />,
+  messages: (
+    <Path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 1-2ZM8 9h9m-9 4h6" />
+  ),
+  profile: (
+    <>
+      <Circle cx="12" cy="7" r="4" />
+      <Path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
   all: (
     <>
-      <Rect x="3" y="3" width="7" height="7" rx="2" fill="#becbc0" />
+      <Rect x="3" y="3" width="7" height="7" rx="2" />
       <Rect x="14" y="3" width="7" height="7" rx="2" />
       <Rect x="3" y="14" width="7" height="7" rx="2" />
-      <Rect x="14" y="14" width="7" height="7" rx="2" fill="#e9c6aa" />
+      <Rect x="14" y="14" width="7" height="7" rx="2" />
     </>
   ),
   rent: (
     <>
-      <Path
-        d="m11 14-7 7-2-2 1-3 2 .1.8-2 2 .1L10 11a6 6 0 1 1 1 3Z"
-        fill="#e4cc9e"
-      />
-      <Circle cx="16.4" cy="7.2" r="1.6" fill="white" />
+      <Path d="M21 8a5 5 0 0 1-6.5 4.8L11 16H8v3H5v2H2v-5l9.2-9.2A5 5 0 0 1 21 8Z" />
+      <Circle cx="16.5" cy="7.5" r="1" />
     </>
   ),
-  buy: (
-    <>
-      <Path d="M4.5 10.3V21H20V10.3L12.2 4Z" fill="#e4e7e0" />
-      <Path d="m2 11 10-8.5L22 11" stroke="#80523e" strokeWidth={2.2} />
-      <Path d="M10 21v-7h4v7" fill="#ba8662" />
-    </>
-  ),
+  buy: <Path d="m2 11 10-8.5L22 11M4.5 9v12H10v-7h4v7h5.5V9" />,
   shortLet: (
-    <>
-      <Rect x="3" y="5" width="18" height="12" rx="2" fill="#c7d6d7" />
-      <Path d="M5 12V8h6v4m2 0V8h6v4" fill="white" />
-      <Path d="M2 18v-4q0-2 2-2h16q2 0 2 2v4Z" fill="#d3ddd5" />
-      <Path d="M4 18v2m16-2v2" />
-    </>
+    <Path d="M3 12V5h18v7M6 12V9h5v3m2 0V9h5v3M2 18v-4q0-2 2-2h16q2 0 2 2v4ZM4 18v2m16-2v2" />
   ),
   browse: (
     <>
@@ -73,10 +69,12 @@ const artwork = {
 export function HomeIcon({
   name,
   size = 17,
+  filled = false,
   color = surface.ink,
 }: {
   name: keyof typeof artwork;
   size?: number;
+  filled?: boolean;
   color?: string;
 }) {
   return (
@@ -84,7 +82,7 @@ export function HomeIcon({
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? color : "none"}
       stroke={color}
       strokeWidth={name === "browse" ? 2.1 : 1.6}
       strokeLinecap="round"
@@ -157,12 +155,12 @@ export function PurposeRow({
                 selected && styles.selected,
               ]}
             >
-              <HomeIcon name={label} size={fr ? 16 : 17} />
+              <HomeIcon name={label} color={surface.ink} size={fr ? 16 : 17} />
               <Text
                 style={[
                   styles.label,
                   fr && { fontSize: 13 },
-                  selected && { fontWeight: "700" },
+                  selected && styles.selectedLabel,
                 ]}
               >
                 {t(label)}
@@ -185,9 +183,9 @@ const styles = StyleSheet.create({
     borderRadius: 24,
   },
   chip: {
-    backgroundColor: colors.white,
+    backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: "#E9E9E7",
+    borderColor: "#e6e6e4",
     borderRadius: 30,
     flexDirection: "row",
     alignItems: "center",
@@ -195,15 +193,11 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: 36,
     paddingVertical: 6,
-    paddingHorizontal: 13,
-    boxShadow: "0 2px 3px rgba(34,35,33,0.1), 0 1px 1px rgba(34,35,33,0.05)",
+    paddingHorizontal: 11,
   },
   french: { gap: 4, paddingHorizontal: 8 },
-  selected: {
-    backgroundColor: surface.selected,
-    borderColor: "#D7DAD6",
-    boxShadow: "inset 0 2px 3px rgba(23,32,25,0.15)",
-  },
+  selected: { backgroundColor: "#f0f0ee", borderColor: "#d8d9d5" },
+  selectedLabel: { color: surface.ink, fontWeight: "700" },
   label: {
     color: surface.ink,
     fontFamily: typography.body,
