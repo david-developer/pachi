@@ -143,15 +143,15 @@ if (scenario) {
   test('all affected glob parents use the reviewed version and fingerprint no longer declares glob', () => {
     const documents = parseAllDocuments(fs.readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8')).map(d => d.toJSON());
     const packages = Object.assign({}, ...documents.map(d => d.packages ?? {}));
-    assert.deepEqual(Object.keys(packages).filter(k => k.startsWith('glob@')).sort(), ['glob@15.0.5']);
+    assert.deepEqual(Object.keys(packages).filter(k => k.startsWith('glob@')).sort(), ['glob@15.0.14']);
     const parents = new Set();
     for (const document of documents) for (const [name, value] of Object.entries(document.snapshots ?? {})) {
-      if (value.dependencies?.glob === '15.0.5') parents.add(name.split('(')[0]);
+      if (value.dependencies?.glob === '15.0.14') parents.add(name.split('(')[0]);
       if (name.startsWith('@expo/fingerprint@')) assert.equal(value.dependencies?.glob, undefined);
     }
     assert.deepEqual([...parents].sort(), ['@expo/cli@55.0.11', '@expo/config-plugins@54.0.5', '@expo/config-plugins@55.0.11', '@expo/config@12.0.14', '@expo/config@55.0.21', '@expo/metro-config@55.0.8',
       '@react-native/codegen@0.83.0', '@react-native/codegen@0.83.10', 'react-native@0.83.0', 'rimraf@3.0.2', 'test-exclude@6.0.0'].sort());
-    assert.equal(cli('glob/package.json').version, '15.0.5');
+    assert.equal(cli('glob/package.json').version, '15.0.14');
   });
   for (const fixture of ['glob', 'legacy', 'fingerprint', 'estree']) test(`${fixture} preserves actual consumer behavior in a bounded synthetic child`, () => {
     const child = spawnSync(process.execPath, ['--max-old-space-size=256', fileURLToPath(import.meta.url), '--toolchain-fixture', fixture], { encoding: 'utf8', timeout: 30_000, maxBuffer: 256 * 1024, env: { ...process.env, EXPO_NO_DOTENV: '1', EXPO_NO_TELEMETRY: '1' } });

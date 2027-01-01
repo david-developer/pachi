@@ -176,3 +176,16 @@ test('Forge retirement preserves its verified original patch and date', () => {
     assert.throws(() => check(workspace, readiness.replace(text, 'missing')), /verified patch and retirement date/);
   }
 });
+
+test('glob keeps its required matcher and traversal versions', () => {
+  for (const [name, version] of [['minimatch', '11.0.25'], ['path-scurry', '4.1.2']]) {
+    const graph = changeGraph(value => { value.snapshots['glob@15.0.14'].dependencies[name] = version; });
+    assert.throws(() => check(workspace, readiness, { lockfile: graph }), /exact glob/);
+  }
+});
+for (const kind of ['dependencies', 'optionalDependencies']) test(`glob matcher rejects another ${kind} consumer or alias`, () => {
+  for (const edge of [{ minimatch: '11.0.26' }, { alias: 'minimatch@11.0.26' }]) {
+    const graph = changeGraph(value => { value.snapshots['other@1.0.0'] = { [kind]: edge }; });
+    assert.throws(() => check(workspace, readiness, { lockfile: graph }), /Only glob/);
+  }
+});

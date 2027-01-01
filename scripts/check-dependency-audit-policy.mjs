@@ -83,8 +83,14 @@ export function validateMatcherGraph(lockfile, workspace) {
   const project = documents.find(d => d?.importers?.['apps/mobile']);
   if (!project?.packages || !project.snapshots) throw new Error('Matcher policy requires the complete project lockfile');
   const versions = Object.keys(project.packages).filter(k => k.startsWith('minimatch@')).sort();
-  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@11.0.25', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
+  if (JSON.stringify(versions) !== JSON.stringify(['minimatch@11.0.25', 'minimatch@11.0.26', 'minimatch@3.1.5', 'minimatch@5.1.9'])) {
     throw new Error('Matcher policy requires the exact reviewed versions');
+  }
+  // Only the patched glob requires this newer matcher. Keep the existing SDK pins.
+  const glob = project.snapshots['glob@15.0.14']?.dependencies;
+  if (glob?.minimatch !== '11.0.26' || glob['path-scurry'] !== '4.1.5'
+    || !project.snapshots['minimatch@11.0.26'] || !project.snapshots['path-scurry@4.1.5']) {
+    throw new Error('Matcher policy requires the exact glob 15.0.14 dependencies');
   }
   const patchHash = '4f1b476a144bbfe760a9b2ea9b364d1b2ebf9b253943445df49bcb6444718a8e';
   if (project.patchedDependencies?.['@expo/fingerprint@0.16.5'] !== patchHash
@@ -103,7 +109,12 @@ export function validateMatcherGraph(lockfile, workspace) {
   for (const [parent, snapshot] of Object.entries(project.snapshots)) {
     checkEdge('', parent);
     for (const kind of ['dependencies', 'optionalDependencies']) {
-      for (const [name, version] of Object.entries(snapshot[kind] ?? {})) checkEdge(name, version);
+      for (const [name, version] of Object.entries(snapshot[kind] ?? {})) {
+        if (checkEdge(name, version) === 'minimatch@11.0.26'
+          && (parent !== 'glob@15.0.14' || kind !== 'dependencies' || name !== 'minimatch')) {
+          throw new Error('Only glob 15.0.14 may resolve minimatch 11.0.26');
+        }
+      }
     }
   }
   for (const importer of Object.values(project.importers)) for (const kind of ['dependencies', 'devDependencies', 'optionalDependencies']) {
