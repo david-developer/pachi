@@ -65,9 +65,16 @@ void integration('positive listing approve-and-publish is reachable through the 
     const headers = { authorization:`Bearer ${token}` };
     const queueResponse = await fetch(base,{headers});
     assert.equal(queueResponse.status,200);
-    const queue = await queueResponse.json() as {submissions:Array<{submission_id:string;revision_id:string;revision_version:number}>};
+    const queue = await queueResponse.json() as {submissions:Array<{submission_id:string;revision_id:string;revision_version:number;review_binding:string}>};
     assert.equal(queue.submissions[0]?.submission_id,submitted.submission.id);
-    const decisionResponse = await fetch(`${base}/${draft.id}/decision`,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({submission_id:submitted.submission.id,revision_id:submitted.submission.revisionId,expected_version:submitted.readiness.revisionVersion,command:'APPROVE_AND_PUBLISH',reason_code:'CONTENT_REVIEWED',reason_text:'Synthetic exact revision approved.',idempotency_key:randomUUID()})});
+    for (const review_binding of [undefined, '0'.repeat(64)]) {
+      const invalid = await fetch(`${base}/${draft.id}/decision`, {method:'POST',headers:{...headers,'content-type':'application/json'},
+        body: JSON.stringify({review_binding,submission_id:submitted.submission.id,revision_id:submitted.submission.revisionId,
+          expected_version:submitted.readiness.revisionVersion,command:'APPROVE_AND_PUBLISH',reason_code:'CONTENT_REVIEWED',
+          reason_text:'Synthetic review',idempotency_key:randomUUID()})});
+      assert.equal(invalid.status,409);
+    }
+    const decisionResponse = await fetch(`${base}/${draft.id}/decision`,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({review_binding:queue.submissions[0]!.review_binding,submission_id:submitted.submission.id,revision_id:submitted.submission.revisionId,expected_version:submitted.readiness.revisionVersion,command:'APPROVE_AND_PUBLISH',reason_code:'CONTENT_REVIEWED',reason_text:'Synthetic exact revision approved.',idempotency_key:randomUUID()})});
     assert.equal(decisionResponse.status,201,await decisionResponse.text());
     const listing = await client<{publication_status:string;moderation_status:string;approved_revision_id:string;approved_submission_id:string}[]>`SELECT publication_status,moderation_status,approved_revision_id,approved_submission_id FROM listings WHERE id=${draft.id}`;
     assert.deepEqual(listing[0],{publication_status:'PUBLISHED',moderation_status:'APPROVED',approved_revision_id:submitted.submission.revisionId,approved_submission_id:submitted.submission.id});

@@ -1,5 +1,16 @@
 /** Public discovery copy is deliberately separate from provider-authored listing content. */
 const en = {
+  share: "Share listing",
+  noShare: "Sharing is unavailable here.",
+  protected: "Pachi web · Verified access required",
+  visit: "Request viewing",
+  chat: "Message",
+  providerReviews: "Provider & reviews",
+  noReviews: "No reviews yet",
+  eligible: "Only participants in a validated completed viewing can review.",
+  land: "Land details",
+  landNote:
+    "Confirm title, boundaries and ownership through authorised checks before paying.",
   back: "Back",
   browse: "Browse current listings",
   loading: "Loading this property…",
@@ -80,6 +91,18 @@ const en = {
 };
 type DetailCopy = typeof en;
 const fr: DetailCopy = {
+  share: "Partager l’annonce",
+  noShare: "Partage indisponible ici.",
+  protected: "Pachi web · Accès vérifié requis",
+  visit: "Demander une visite",
+  chat: "Message",
+  providerReviews: "Prestataire et avis",
+  noReviews: "Aucun avis pour le moment",
+  eligible:
+    "Seuls les participants à une visite effectuée et validée peuvent donner leur avis.",
+  land: "Détails du terrain",
+  landNote:
+    "Faites vérifier le titre, les limites et la propriété du terrain avant tout paiement.",
   back: "Retour",
   browse: "Voir les annonces disponibles",
   loading: "Chargement de ce bien…",

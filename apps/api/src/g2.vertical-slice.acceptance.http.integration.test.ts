@@ -24,6 +24,8 @@ import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
 import { CognitoAccessTokenVerifier } from './token-verifier.js';
 import { ConversationController } from './conversation.controller.js';
+import { SavedListingStore } from '@pachi/database';
+import { SavedListingController, SavedListingPrivacyGuard } from './saved-listing.controller.js';
 import { InteractionController } from './interaction.controller.js';
 import { PublicListingController } from './public-listing.controller.js';
 import { StaffAuthService } from './staff.controller.js';
@@ -59,12 +61,14 @@ void integration('G2 recorded individual-provider marketplace vertical-slice acc
   const submissions = new ListingSubmissionStore(client, true);
   const moderation = new ListingModerationStore(client, submissions);
   @Module({
-    controllers: [PublicListingController, InteractionController, ConversationController, StaffListingModerationController],
+    controllers: [PublicListingController, SavedListingController, InteractionController, ConversationController, StaffListingModerationController],
     providers: [
       AuthGuard,
       { provide: 'AUTH_SERVICE', useValue: new AuthService(new IdentityStore(client), accountVerifier) },
       { provide: 'STAFF_AUTH_SERVICE', useValue: staffAuth },
       { provide: 'PUBLIC_LISTING_STORE', useValue: new PublicListingStore(client, true) },
+      SavedListingPrivacyGuard,
+      { provide: 'SAVED_LISTING_STORE', useValue: new SavedListingStore(client, true) },
       { provide: 'INTERACTION_STORE', useValue: new InteractionStore(client, true) },
       { provide: 'CONVERSATION_STORE', useValue: new ConversationStore(client, true) },
       { provide: 'LISTING_MODERATION_STORE', useValue: moderation },
@@ -257,9 +261,9 @@ void integration('G2 recorded individual-provider marketplace vertical-slice acc
     stage = 'staff_exact_revision_publication';
     const moderationNote = `G2_PRIVATE_MODERATION_${randomUUID()}`;
     privateValues.push(moderationNote);
-    const moderationQueue = await call<{ submissions: Array<{ submission_id: string; revision_id: string }> }>('/staff/listing-revisions', 200, moderator.token);
+    const moderationQueue = await call<{ submissions: Array<{ submission_id: string; revision_id: string; review_binding: string }> }>('/staff/listing-revisions', 200, moderator.token);
     assert.equal(moderationQueue.submissions.length, 1); assert.equal(moderationQueue.submissions[0]!.submission_id, submission.submission.id);
-    const decision = { submission_id: submission.submission.id, revision_id: draft.revisionId, expected_version: ready.revisionVersion, command: 'APPROVE_AND_PUBLISH', reason_code: 'CONTENT_REVIEWED', reason_text: moderationNote, idempotency_key: randomUUID() };
+    const decision = { review_binding: moderationQueue.submissions[0]!.review_binding, submission_id: submission.submission.id, revision_id: draft.revisionId, expected_version: ready.revisionVersion, command: 'APPROVE_AND_PUBLISH', reason_code: 'CONTENT_REVIEWED', reason_text: moderationNote, idempotency_key: randomUUID() };
     const decisionPath = `/staff/listing-revisions/${draft.id}/decision`;
     await call(decisionPath, 201, moderator.token, decision);
     await call(decisionPath, 201, moderator.token, decision);
@@ -286,6 +290,33 @@ void integration('G2 recorded individual-provider marketplace vertical-slice acc
     await checkActor(seeker.id); await checkActor(unrelated.id);
     const seekerToken = await tokenFor(seeker.subject); const otherToken = await tokenFor(unrelated.subject);
     privateValues.push(seeker.subject, unrelated.subject, seekerToken, otherToken);
+    stage = 'saved_listings';
+    const savedPath = '/account/saved-listings';
+    const save = { listing_id: draft.id, saved: true, expected_version: 0 };
+    const operation = { 'idempotency-key': randomUUID() };
+    const anonymous = await fetch(base + savedPath);
+    assert.equal(anonymous.status, 401);
+    assert.match(anonymous.headers.get('cache-control') ?? '', /no-store/);
+    await call(savedPath, 400, seekerToken, save);
+    await call(savedPath, 400, seekerToken, { ...save, user_id: unrelated.id }, operation);
+    await call(savedPath + '?user_id=' + seeker.id, 400, otherToken);
+    const unverifiedToken = await tokenFor((await makeActor()).subject);
+    await call(savedPath, 403, unverifiedToken);
+    await call(savedPath, 403, unverifiedToken, save, operation);
+    await call(savedPath + '?cursor=' + draft.id + '&listing_id=' + draft.id, 400, seekerToken);
+    await call(savedPath, 400, seekerToken, { ...save, saved: 'false' }, operation);
+    await call(savedPath, 404, seekerToken, { ...save, listing_id: randomUUID() }, operation);
+    const saved = await call(savedPath, 200, seekerToken, save, operation);
+    assert.deepEqual(saved, { listing_id: draft.id, saved: true, version: 1 });
+    assert.deepEqual(await call(savedPath, 200, seekerToken, save, operation), saved);
+    await call(savedPath, 409, seekerToken, { ...save, saved: false }, operation);
+    const mine = await call<{ items: { listing: PublicListing }[] }>(savedPath + '?listing_id=' + draft.id, 200, seekerToken);
+    assert.equal(mine.items[0]?.listing.id, draft.id);
+    noLeak(mine, [...privateValues, 'private_address', 'provider_account_id', 'user_id', 'storage_reference']);
+    assert.deepEqual(await call(savedPath, 200, otherToken), { items: [], version: 0, next_cursor: null });
+    await call(savedPath, 200, seekerToken, { ...save, saved: false, expected_version: 1 }, { 'idempotency-key': randomUUID() });
+    assert.equal((await client`SELECT count(*)::int AS n FROM interactions`)[0]!.n, 0);
+    stage = 'seeker_inquiry_and_replay';
     const inquiryKey = randomUUID();
     const inquiryPath = `/account/listings/${draft.id}/inquiry`;
     const inquiry = await call<InteractionResult>(inquiryPath, 201, seekerToken, {}, { 'idempotency-key': inquiryKey });

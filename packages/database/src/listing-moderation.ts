@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+import type { Amenities } from './amenities.js';
 import { lockListingRegion } from './region-publication.js';
 import { snapshotAnalyticsContext } from './analytics-context.js';
 import type postgres from 'postgres';
@@ -9,7 +11,9 @@ import type { StaffPrincipal } from './staff.js';
 type MediaSnapshot = { listing_media_id: string; media_asset_id: string; display_order: number; is_cover: boolean };
 type Grant = { role: string; permission_scope: StaffScope };
 type StaffSession = { authenticated_at: Date; recently_authenticated: boolean };
+type Material = { property_type: string; amenities: Amenities } | null;
 type QueueRow = {
+  submitted_property: Material;
   submission_id: string; listing_id: string; revision_id: string; revision_version: number; offering_id: string;
   offering_version_id: string; submitted_at: Date; media_snapshot: MediaSnapshot[]; region: string; city: string;
   neighborhood: string; purpose: string; title: string | null; description: string | null; currency: string;
@@ -22,17 +26,29 @@ type ListingContext = {
   offering_id: string; current_offering_version_id: string; market_status: string;
 };
 type SubmissionRow = {
+  submitted_property: Material;
   id: string; listing_id: string; listing_revision_id: string; offering_id: string; offering_version_id: string;
   submitted_by_user_id: string; submitted_at: Date; media_snapshot: MediaSnapshot[];
 };
 type ActionRow = {
+  review_binding: string | null; reviewed_version: number | null;
   id: string; listing_id: string; submission_id: string; listing_revision_id: string; offering_version_id: string;
   actor_user_id: string; command: Command; reason_code: string; reason_text: string; provider_message: string | null;
   publication_status: string; moderation_status: string; idempotency_key: string;
 };
 type Command = 'REQUEST_CHANGES' | 'REJECT' | 'APPROVE_AND_PUBLISH';
-export type ListingModerationItem = QueueRow;
+export type ListingModerationItem = QueueRow & { review_binding: string };
+
+// Scoped acknowledgement, never a substitute for current permissions.
+export function reviewBinding(session: string, item: Pick<QueueRow, 'submission_id' | 'listing_id' | 'revision_id' |
+  'revision_version' | 'offering_id' | 'offering_version_id' | 'media_snapshot' | 'submitted_property'>): string {
+  return createHmac('sha256', session).update(JSON.stringify([
+    policyVersion, item.submission_id, item.listing_id, item.revision_id, item.revision_version,
+    item.offering_id, item.offering_version_id, item.media_snapshot, item.submitted_property,
+  ])).digest('hex');
+}
 export type ListingModerationInput = {
+  reviewBinding: string;
   submissionId: string; revisionId: string; expectedVersion: number; command: Command; reasonCode: string;
   reasonText: string; providerMessage?: string | undefined; idempotencyKey: string; requestId: string;
 };
@@ -40,7 +56,7 @@ export type ListingModerationResult = {
   action_id: string; listing_id: string; submission_id: string; revision_id: string; command: Command;
   publication_status: string; moderation_status: string; idempotent: boolean;
 };
-const policyVersion = 'listing-revision-moderation-v1';
+const policyVersion = 'listing-revision-moderation-v2';
 
 export class ListingModerationStore {
   constructor(
@@ -52,7 +68,7 @@ export class ListingModerationStore {
     const sessions = await tx<StaffSession[]>`SELECT ss.authenticated_at,
       (ss.authenticated_at <= statement_timestamp() AND ss.authenticated_at >= statement_timestamp() - interval '15 minutes') AS recently_authenticated
       FROM staff_sessions ss JOIN users u ON u.id=ss.user_id
-      WHERE ss.user_id=${principal.row.user_id} AND ss.issuer=${principal.row.issuer}
+      WHERE ss.id=${principal.row.id} AND ss.user_id=${principal.row.user_id} AND ss.issuer=${principal.row.issuer}
         AND ss.app_client_id=${principal.row.app_client_id} AND ss.origin_jti=${principal.row.origin_jti}
         AND ss.revoked_at IS NULL AND ss.absolute_expires_at>statement_timestamp()
         AND ss.idle_expires_at>statement_timestamp() AND ss.token_expires_at>statement_timestamp()
@@ -86,7 +102,7 @@ export class ListingModerationStore {
         .map((grant) => grant.permission_scope.id);
       if (!regions.length) return [];
       const rows = await tx<QueueRow[]>`SELECT s.id AS submission_id,s.listing_id,s.listing_revision_id AS revision_id,
-        r.version AS revision_version,s.offering_id,s.offering_version_id,s.submitted_at,s.media_snapshot,
+        r.version AS revision_version,s.offering_id,s.offering_version_id,s.submitted_at,s.media_snapshot,s.submitted_property,
         p.region,p.city,p.neighborhood,l.purpose,r.title,r.description,ov.currency,ov.amount_minor,
         ov.pricing_period,ov.available_from::text,l.market_status,pp.user_id AS owner_user_id
         FROM listing_submissions s JOIN listings l ON l.id=s.listing_id
@@ -97,9 +113,11 @@ export class ListingModerationStore {
         JOIN provider_accounts pa ON pa.id=l.provider_account_id
         JOIN provider_profiles pp ON pp.id=pa.provider_profile_id
         WHERE l.publication_status='PENDING_REVIEW' AND l.moderation_status='IN_REVIEW'
+          AND s.listing_revision_id=l.current_revision_id AND s.offering_version_id=o.current_version_id
+          AND s.provider_property_relationship_id=l.provider_property_relationship_id
           AND p.region=ANY(${regions}) AND pp.user_id<>${principal.row.user_id}
         ORDER BY s.submitted_at,s.id LIMIT 100`;
-      return rows;
+      return rows.map(row => ({ ...row, review_binding: reviewBinding(principal.row.id, row) }));
     });
   }
 
@@ -127,7 +145,10 @@ export class ListingModerationStore {
           JOIN provider_accounts pa ON pa.id=l.provider_account_id JOIN provider_profiles pp ON pp.id=pa.provider_profile_id
           JOIN listing_media lm ON lm.id=${listingMediaId} AND lm.listing_id=l.id
           JOIN media_assets ma ON ma.id=lm.media_asset_id
-          WHERE s.id=${submissionId} AND s.listing_id=l.id FOR UPDATE OF l,lm,ma`;
+          WHERE s.id=${submissionId} AND s.listing_id=l.id
+            AND s.listing_revision_id=l.current_revision_id AND s.offering_id=o.id
+            AND s.offering_version_id=o.current_version_id AND s.provider_property_relationship_id=l.provider_property_relationship_id
+          FOR UPDATE OF l,lm,ma,o`;
         const row = rows[0];
         if (!row) throw new IdentityError('RESOURCE_SCOPE_DENIED', 'Listing preview is unavailable');
         this.permitted(grants, principal, row.region, row.owner_user_id);
@@ -159,6 +180,9 @@ export class ListingModerationStore {
       return await this.client.begin(async (tx) => {
         await lockListingRegion(tx, listingId);
         const { grants } = await this.staff(tx, principal);
+        // Same-key retries must observe the first committed result even when
+        // both commands entered before the listing lock was acquired.
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'listing-review:' + input.idempotencyKey.toLowerCase()}, 0))`;
         const priorRows = await tx<ActionRow[]>`SELECT * FROM listing_revision_moderation_actions WHERE idempotency_key=${input.idempotencyKey}`;
         if (priorRows[0]) {
           const prior = priorRows[0];
@@ -169,7 +193,7 @@ export class ListingModerationStore {
           return result(prior, true);
         }
         const submittedRows = await tx<SubmissionRow[]>`SELECT id,listing_id,listing_revision_id,offering_id,offering_version_id,
-          submitted_by_user_id,submitted_at,media_snapshot FROM listing_submissions WHERE id=${input.submissionId} AND listing_id=${listingId}`;
+          submitted_by_user_id,submitted_at,media_snapshot,submitted_property FROM listing_submissions WHERE id=${input.submissionId} AND listing_id=${listingId}`;
         const submitted = submittedRows[0];
         if (!submitted) throw new IdentityError('RESOURCE_SCOPE_DENIED', 'Listing submission is unavailable');
         const readiness = await this.submissions.readinessInTransaction(tx, submitted.submitted_by_user_id, listingId, true);
@@ -188,10 +212,21 @@ export class ListingModerationStore {
           || !sameSnapshot(submitted.media_snapshot, readiness.submission.mediaSnapshot)) {
           throw new IdentityError('STALE_VERSION', 'The submitted listing revision changed; refresh the review queue');
         }
+        const expected = reviewBinding(principal.row.id, {
+          ...submitted, submission_id: submitted.id, revision_id: submitted.listing_revision_id,
+          revision_version: context.revision_version,
+        });
+        if (input.reviewBinding !== expected) throw new IdentityError('STALE_VERSION', 'Refresh and review this submission again');
         const mediaRows = await tx<MediaSnapshot[]>`SELECT id AS listing_media_id,media_asset_id,display_order,is_cover
           FROM listing_media WHERE listing_id=${listingId} AND removed_at IS NULL ORDER BY display_order,id FOR UPDATE`;
         if (!sameSnapshot(submitted.media_snapshot, mediaRows)) throw new IdentityError('STALE_VERSION', 'Submitted photos changed; refresh the review queue');
         if (input.command === 'APPROVE_AND_PUBLISH') {
+          if (!submitted.submitted_property) throw new IdentityError('STALE_VERSION', 'Legacy submission requires a new property snapshot');
+          const material = await tx`SELECT 1 FROM listing_submissions s
+            JOIN listings l ON l.id=s.listing_id JOIN properties p ON p.id=l.property_id
+            WHERE s.id=${submitted.id} AND s.provider_property_relationship_id=l.provider_property_relationship_id
+              AND s.submitted_property=jsonb_build_object('property_type',p.property_type,'amenities',p.amenities)`;
+          if (!material.length) throw new IdentityError('STALE_VERSION', 'Property information needs a new submission');
           if (!readiness.checks.every((check) => check.status === 'READY')) throw new IdentityError('PUBLICATION_REQUIREMENTS_BLOCKED', 'Current publication requirements are not satisfied');
           if (!marketDiscoverable(context.purpose, context.market_status)) throw new IdentityError('LISTING_MARKET_STATUS_INVALID', 'Listing is not in a discoverable market state');
         }
@@ -200,13 +235,15 @@ export class ListingModerationStore {
           : input.command === 'REJECT'
             ? { publication: 'REJECTED', moderation: 'REJECTED' }
             : { publication: 'PUBLISHED', moderation: 'APPROVED' };
+        const fresh = await this.staff(tx, principal);
+        this.permitted(fresh.grants, principal, context.region, context.owner_user_id);
         const actionRows = await tx<ActionRow[]>`INSERT INTO listing_revision_moderation_actions
           (listing_id,submission_id,listing_revision_id,offering_version_id,actor_user_id,command,reason_code,reason_text,provider_message,
-           prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id,policy_version)
+           prior_publication_status,publication_status,prior_moderation_status,moderation_status,media_snapshot,idempotency_key,request_id,policy_version,review_binding,reviewed_version)
           VALUES (${listingId},${submitted.id},${submitted.listing_revision_id},${submitted.offering_version_id},${principal.row.user_id},
             ${input.command},${input.reasonCode},${input.reasonText.trim()},${input.providerMessage?.trim() ?? null},
             ${context.publication_status},${after.publication},${context.moderation_status},${after.moderation},
-            ${JSON.stringify(submitted.media_snapshot)}::jsonb,${input.idempotencyKey},${input.requestId},${policyVersion}) RETURNING *`;
+            ${JSON.stringify(submitted.media_snapshot)}::jsonb,${input.idempotencyKey},${input.requestId},${policyVersion},${expected},${input.expectedVersion}) RETURNING *`;
         const action = actionRows[0];
         if (!action) throw new IdentityError('LISTING_MODERATION_FAILED', 'Decision could not be recorded');
         if (input.command === 'REQUEST_CHANGES') {
@@ -264,7 +301,7 @@ export class ListingModerationStore {
   }
 
   private validate(input: ListingModerationInput): void {
-    if (!input || !['REQUEST_CHANGES','REJECT','APPROVE_AND_PUBLISH'].includes(input.command)
+    if (!input || typeof input.reviewBinding !== 'string' || !/^[0-9a-f]{64}$/.test(input.reviewBinding) || !['REQUEST_CHANGES','REJECT','APPROVE_AND_PUBLISH'].includes(input.command)
       || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.submissionId)
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.revisionId)
@@ -278,7 +315,8 @@ export class ListingModerationStore {
   }
 
   private samePayload(prior: ActionRow, principal: StaffPrincipal, listingId: string, input: ListingModerationInput): void {
-    if (prior.actor_user_id !== principal.row.user_id || prior.listing_id !== listingId || prior.submission_id !== input.submissionId
+    if (prior.review_binding !== input.reviewBinding || prior.reviewed_version !== input.expectedVersion
+      || prior.actor_user_id !== principal.row.user_id || prior.listing_id !== listingId || prior.submission_id !== input.submissionId
       || prior.listing_revision_id !== input.revisionId || prior.command !== input.command || prior.reason_code !== input.reasonCode
       || prior.reason_text !== input.reasonText.trim() || prior.provider_message !== (input.providerMessage?.trim() ?? null)) {
       throw new IdentityError('IDEMPOTENCY_KEY_REUSED', 'Decision key was used for another listing decision');

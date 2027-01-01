@@ -6,10 +6,14 @@ const message={id:'00000000-0000-4000-8000-000000000095',conversation_id:ids.con
 const context={interaction_id:ids.interaction,conversation_id:ids.conversation,listing_id:ids.listing,state:'OPEN',opened_at:block.created_at,title:'Safety fixture flat',listing_visible:true,created:false};
 const listing={id:ids.listing,purpose:'RENT',title:'Safety fixture flat',description:'Synthetic listing',price:{amount_minor:200000,currency:'XAF',pricing_period:'MONTHLY'},property:{property_type:'APARTMENT',bedrooms:2},location:{city:'Douala',region:'Littoral'},media:[]};
 async function fixture(page:Page,side='SEEKER',otherRestriction=false) {
-  const state={own:false,canSend:true,side,holdHistory:undefined as undefined|((route:Route)=>Promise<void>),holdInquiry:undefined as undefined|((route:Route)=>Promise<void>),send:undefined as undefined|((route:Route)=>Promise<void>),inquiryDenied:false};
+  const state={own:false,canSend:true,side,holdHistory:undefined as undefined|((route:Route)=>Promise<void>),holdInquiry:undefined as undefined|((route:Route)=>Promise<void>),send:undefined as undefined|((route:Route)=>Promise<void>),inquiries:0,inquiryDenied:false};
   await page.route('**/api/**',async route=>{
     const path=new URL(route.request().url()).pathname;const method=route.request().method();
     if(path==='/api/session')return route.fulfill({json:{authenticated:true,participationAllowed:true,csrfToken:'synthetic'}});
+    if(path==='/api/account/saved-listings'&&method==='GET'){
+      expect(new URL(route.request().url()).search).toBe('?listing_id='+ids.listing);
+      return route.fulfill({headers:{'x-csrf-token':'synthetic'},json:{items:[],next_cursor:null,version:0}});
+    }
     if(path.startsWith('/api/public/listings/')&&path.endsWith('/reviews'))return route.fulfill({json:{items:[],next_cursor:null,reputation:{count:0,average:null}}});
     if(path.startsWith('/api/public/listings/'))return route.fulfill({json:listing});
     if(path.endsWith('/contact-safety'))return route.fulfill({json:{can_contact:state.canSend&&!state.own&&!otherRestriction,can_block:!state.own,own_block:state.own?{...block,subject_kind:side==='PROVIDER'?'USER':'PROVIDER_ACCOUNT'}:null}});
@@ -19,7 +23,12 @@ async function fixture(page:Page,side='SEEKER',otherRestriction=false) {
     if(path.endsWith('/unblock')){expect(route.request().postDataJSON()).toEqual({expected_version:1});state.own=false;state.canSend=!otherRestriction;return route.fulfill({status:201,json:{...block,state:'REVOKED',version:2,revoked_at:block.created_at}});}
     if(path==='/api/account/blocks')return route.fulfill({json:{items:state.own?[block]:[],next_cursor:null}});
     if(path==='/api/account/viewings')return route.fulfill({json:{items:[],next_cursor:null,can_request:false}});
-    if(path.endsWith('/inquiry')){if(state.holdInquiry){const respond=state.holdInquiry;state.holdInquiry=undefined;return respond(route);}return route.fulfill({status:state.inquiryDenied?403:201,json:state.inquiryDenied?{message:'Contact is not available'}:context});}
+    if(path===`/api/account/listings/${ids.listing}/inquiry`&&method==='POST'){
+      expect(route.request().headers()['x-csrf-token']).toBe('synthetic');
+      state.inquiries++;
+      if(state.holdInquiry){const respond=state.holdInquiry;state.holdInquiry=undefined;return respond(route);}
+      return route.fulfill({status:state.inquiryDenied?403:201,json:state.inquiryDenied?{message:'Contact is not available'}:context});
+    }
     if(path.endsWith('/messages')){
       if(method==='POST'){if(state.send)return state.send(route);return route.fulfill({status:403,json:{message:'Unavailable'}});}
       if(state.holdHistory){const respond=state.holdHistory;state.holdHistory=undefined;return respond(route);}
@@ -63,14 +72,21 @@ test('ambiguous persisted-message confirmation retains the exact client ID after
   await page.getByRole('button',{name:'Confirm pending message',exact:true}).click();await expect(page.getByText('Ambiguous committed send',{exact:true})).toBeVisible();expect(calls).toBe(2);await expect(page.getByLabel('Message',{exact:true})).toHaveCount(0);
 });
 test('blocked listing inquiry receives generic feedback instead of false phone instructions',async({page})=>{
-  const state=await fixture(page);state.inquiryDenied=true;await page.goto(`/listings/${ids.listing}`);await page.getByRole('button',{name:'Contact provider',exact:true}).click();
+  const state=await fixture(page);state.inquiryDenied=true;await page.goto(`/listings/${ids.listing}`);
+  await expect(page.getByRole('button',{name:'Save listing',exact:true})).toBeVisible();
+  expect(state.inquiries).toBe(0);
+  await page.getByRole('button',{name:'Contact provider',exact:true}).click();
   await expect(page.getByText('Contact is not available for this listing.',{exact:true})).toBeVisible();await expect(page.getByText(/phone verification|verify your phone/i)).toHaveCount(0);
   await page.getByRole('button',{name:'Block provider',exact:true}).click();await expect(page.getByRole('button',{name:'Contact provider',exact:true})).toBeDisabled();
+  expect(state.inquiries).toBe(1);
 });
 test('late inquiry response cannot navigate or restore contact after listing block',async({page})=>{
   const state=await fixture(page);const hold=barrier();state.holdInquiry=route=>hold.respond(route,context);await page.goto(`/listings/${ids.listing}`);
+  await expect(page.getByRole('button',{name:'Save listing',exact:true})).toBeVisible();
+  expect(state.inquiries).toBe(0);
   await page.getByRole('button',{name:'Contact provider',exact:true}).click();await hold.arrived;await page.getByRole('button',{name:'Block provider',exact:true}).click();
   await expect(page.getByRole('button',{name:'Unblock contact',exact:true})).toBeVisible();hold.release();await expect(page.getByRole('button',{name:'Contact provider',exact:true})).toBeDisabled();await expect(page).toHaveURL(new RegExp(`/listings/${ids.listing}$`));
+  expect(state.inquiries).toBe(1);
 });
 test('own block manager unblocks after source listing and interaction disappear, without participation',async({page})=>{
   const state=await fixture(page);state.own=true;state.canSend=false;

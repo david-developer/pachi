@@ -153,7 +153,7 @@ async function inquiryPanelFits(card) {
   assert.deepEqual(presentation.clippedText, [], 'Provider, trust, contact and safety text all fit inside the panel');
   assert.ok(presentation.withinViewport, 'The complete inquiry panel fits the viewport');
   for (const testID of ['listing-request-viewing', 'listing-message-provider']) {
-    const button = card.getByTestId(testID);
+    const button = card.page().getByTestId(testID);
     await expect(button).toBeVisible();
     const box = await button.boundingBox();
     assert.ok(box && box.width >= 44 && box.height >= 44, `${testID} meets the 44px touch target`);
@@ -177,6 +177,89 @@ try {
     }).map(node => node.getAttribute('aria-label')));
     assert.deepEqual(small, [], 'All interactive areas measure at least 44 × 44');
   };
+  for (const fr of [false, true]) {
+    await check(`neutral account handoff (${fr ? 'fr':'en'})`,390,'normal', async (page,context)=>{
+      const seen=[];
+      await context.route('https://pachi-web.example.test/**',async route=>{
+        seen.push([route.request().method(),new URL(route.request().url()).pathname]);
+        await route.fulfill({status:200,contentType:'text/html',body:'<p>TEST</p>'});
+      });
+      await page.goto(base);
+      if(fr) await frenchToggle(page).click();
+      const button = name=>page.getByRole('button',{name,exact:true});
+      const filters=button(fr?'Filtres':'Filters');
+      await filters.press('Enter');
+      const modal=page.getByRole('dialog');
+      await expect(modal.getByRole('heading').first()).toHaveText(fr?'Filtres':'Filters');
+      await modal.getByTestId('city-input').fill('Buea');
+      await page.keyboard.press('Escape');
+      await expect(filters).toBeFocused();
+      await page.getByRole('button',{name:/· (Cameroon|Cameroun)$/}).click();
+      await expect(modal.getByTestId('city-input')).toHaveValue('');
+      await page.keyboard.press('Escape');
+      const heart=page.getByTestId('city-row-Douala').getByRole('button').first();
+      await heart.click();
+      const nav=page.getByTestId('home-navigation');
+      const open=button(fr?'Continuer sur Pachi web':'Continue on Pachi web');
+      const handoff=async path=>{
+        const popup=context.waitForEvent('page');
+        await open.click();
+        const tab=await popup;
+        await expect(tab).toHaveURL('https://pachi-web.example.test'+path);
+        await tab.close();
+      };
+      await expect(open).toBeVisible();
+      await expect(page).toHaveURL(/member.*listing=/);
+      assert.deepEqual(seen,[]);
+      await capture(page,'manage-'+(fr?'fr':'en'));
+      await handoff('/listings/'+firstListingId+'#saved-control');
+      for(const [index,path] of [[1,'/saved'],[2,'/conversations'],[3,'/account']]){
+        const item=nav.getByRole('button').nth(index);
+        await item.click();
+        await expect(item).toHaveAttribute('aria-current','page');
+        await expect(page).not.toHaveURL(/listing=/);
+        await capture(page,'member-'+index+'-'+(fr?'fr':'en'));
+        await handoff(path);
+      }
+      assert.deepEqual(seen, ['/listings/'+firstListingId,'/saved','/conversations','/account'].map(path=>['GET',path]));
+      await nav.getByRole('button').first().click();
+      await expect(byCard(page)).toBeVisible();
+    },{requestInterception:true});
+    await check(`manual city and filter entry (${fr?'fr':'en'})`,320,'normal',async page=>{
+      await page.goto(base);
+      await expect(cardLinks(page)).toHaveCount(6);
+      if(fr) await frenchToggle(page).click();
+      const dialog=page.getByRole('dialog');
+      await page.getByRole('button',{name:/· (Cameroon|Cameroun)$/}).click();
+      await dialog.getByTestId('city-input').fill('Douala');
+      const submit=dialog.getByRole('button',{name:fr?'Trouver un logement':'Find a home',exact:true});
+      await submit.click();
+      await expect(page).toHaveURL(/city=Douala/);
+      await page.goBack();
+      await expect(page.getByRole('button',{name:/^(City or municipality|Ville ou commune) · Douala$/})).toBeVisible();
+      await page.getByRole('button',{name:fr?'Filtres':'Filters',exact:true}).click();
+      await expect(dialog.getByTestId('city-input')).toHaveValue('Douala');
+      const budget=dialog.getByRole('textbox').first();
+      await budget.fill('100.5');
+      const before=preview.requests.length;
+      await submit.click();
+      await expect(dialog.getByRole('alert')).toHaveText(fr?/entier/:/whole/);
+      assert.equal(preview.requests.slice(before).filter(r=>r.path==='/v1/public/listings').length,0);
+      await budget.fill('250000');
+      await submit.click();
+      await expect(page).toHaveURL(url=>url.searchParams.get('city')==='Douala' && url.searchParams.get('max_price')==='250000');
+    });
+    await check(`neutral plot shortcut (${fr?'fr':'en'})`,390,'legacy-land',async page=>{
+      await page.goto(base);
+      if(fr) await frenchToggle(page).click();
+      const plot=page.getByRole('button',{name:/Browse plots|Voir les terrains/});
+      await expect(plot).toContainText(fr?'725,5 m²':'725.5 m²');
+      await capture(page,'plot-'+(fr?'fr':'en'));
+      await plot.click();
+      await expect(page).toHaveURL(/property_type=LAND/);
+      await expect.poll(()=>lastSearch().get('property_type')).toBe('LAND');
+    });
+  }
   for (const width of [320, 390]) {
     for (const locale of ['en', 'fr']) {
       await check(`city rows, complete prices and city search (${locale})`, width, 'normal', async page => {
@@ -205,16 +288,49 @@ try {
         await expect(douala.getByRole('link').nth(1)).toHaveAccessibleName(/Spacious home/);
         await expect(douala.getByRole('link').last()).toHaveAccessibleName(/Family home for sale/);
         await screenshot(page, 'discovery-' + key);
+        const searchBox = await page.getByRole('button', { name: fr ? 'Trouver un logement' : 'Find a home', exact: true }).boundingBox();
+        assert.ok(searchBox.height >= 52 && searchBox.height <= 54);
+        const caption = flat.getByText(fr ? 'Appartement à Akwa' : 'Flat in Akwa', { exact: true });
+        await expect(caption).toHaveCSS('font-size', '14px');
+        await expect(caption).toHaveCSS('font-weight', '600');
+        const amount = flat.getByText(fr ? /200\s000 XAF par\smois/ : /200,000 XAF per\smonth/);
+        await expect(amount).toHaveCSS('font-size', '13px');
+        await expect(amount).toHaveCSS('font-weight', '400');
+        await expect(amount).toHaveCSS('color', 'rgb(34, 35, 33)');
+        if (width === 390) {
+          const cityAction = page.getByRole('button', { name: /^(See all|Tout voir) · .*Douala$/ });
+          await expect(cityAction).toHaveCount(1);
+          await expect(cityAction).toContainText(fr ? 'Tout voir' : 'See all');
+        }
+        const photos = await douala.getByRole('link').evaluateAll(cards => cards.map(card => {
+          // Measure the cover frame, including the third listing's no-photo fallback.
+          const photo = card.firstElementChild.getBoundingClientRect();
+          return { x: photo.x, right: photo.right, width: photo.width, height: photo.height };
+        }));
+        assert.ok(photos[0].x >= 16 && photos[0].x <= 20);
+        for (const photo of photos.slice(0, 2)) {
+          assert.ok(Math.abs(photo.height - photo.width * 127 / 168) <= 1, 'Compact two-column photo ratio');
+          if (width === 390) assert.ok(Math.abs(photo.height - 127) <= 1);
+        }
+        const gap = photos[1].x - photos[0].right;
+        assert.ok(gap >= 10 && gap <= 12 && photos[1].right <= width && photos[2].x < width);
+        if (width === 390) assert.ok(Math.abs(photos[0].width - 168) <= 1);
+        assert.equal(await flat.evaluate(node => getComputedStyle(node.firstElementChild).borderRadius), '10px');
+        await expect(nav.getByRole('button')).toHaveCount(4);
+        const chip=homeTab(page,fr?'Tout':'All').locator(':scope > div').first();
+        await expect(chip).toHaveCSS('background-color','rgb(240, 240, 238)');
         const top = (await nav.boundingBox()).y;
         const boxes = await cardLinks(page).evaluateAll(nodes => nodes.map(node => {
           const { x, y, right, bottom } = node.getBoundingClientRect();
           return { x, y, right, bottom, text: node.innerText };
         }));
-        assert.ok(Math.abs(boxes[0].y - (width === 390 ? 218 : 213)) <= 5);
+        assert.ok(Math.abs(boxes[0].y - (width === 390 ? 232 : 227)) <= 5);
         const complete = boxes.filter(box => box.x >= 0 && box.right <= width && box.bottom < top);
         assert.ok(complete.length >= (width === 390 ? 4 : 2));
         for (const box of complete) assert.match(box.text.replace(/\s+/g, ' '), fr ? /XAF par (mois|nuit)/ : /XAF per (month|night)/);
         await douala.getByRole('link').nth(1).focus();
+        await page.keyboard.press('Tab');
+        await expect(douala.getByRole('button').nth(1)).toBeFocused();
         await page.keyboard.press('Tab');
         await expect(douala.getByRole('link').last()).toBeFocused();
         await expect(douala.getByRole('link').last()).toBeInViewport({ ratio: 0.99 });
@@ -231,7 +347,7 @@ try {
         assert.equal(lastSearch().get('purpose'), 'RENT');
         await expect(limbe).toHaveCount(0);
         await screenshot(page, 'discovery-rent-' + key);
-        await page.getByRole('button', { name: /Douala$/ }).click();
+        await page.getByRole('button', { name: /^(See all|Tout voir) · .*Douala$/ }).click();
         await expect(page).toHaveURL(url => url.pathname === '/listings' && url.searchParams.get('purpose') === 'RENT' && url.searchParams.get('city') === 'Douala' && !url.searchParams.has('limit'));
         await expect(cardLinks(page)).toHaveCount(2);
         await page.goBack();
@@ -247,7 +363,7 @@ try {
         await homeTab(page, fr ? 'Court séjour' : 'Short let').click();
         await expect(cardLinks(page)).toHaveCount(2);
         assert.equal(lastSearch().get('purpose'), 'SHORT_LET');
-        await nav.getByRole('button').nth(1).click();
+        await page.getByRole('button', {name:fr?'Annonces':'All listings',exact:true}).click();
         await expect(page).toHaveURL(base + '/listings');
         await expect(cardLinks(page)).toHaveCount(2);
         assert.equal(lastSearch().has('purpose'), false);
@@ -336,6 +452,9 @@ try {
         await expect(cardLinks(page)).toHaveCount(2);
         await expect(plot).toContainText(area);
         await expect(plot).toHaveAccessibleName(areaPattern);
+        const homeText = await plot.innerText();
+        assert.ok(homeText.includes('XAF') && homeText.indexOf(area) > homeText.indexOf('XAF'),
+          'Plot size occupies the facts line after the full price');
         await search.click();
         await page.getByRole('radio', { name: fr ? 'Acheter' : 'Buy', exact: true }).click();
         await choose(page, fr ? 'Type de bien' : 'Property type', fr ? 'Terrain' : 'Land');
@@ -596,6 +715,8 @@ try {
       await page.goto(base);
       await expect(cardLinks(page)).toHaveCount(6);
       await search(page).press('Tab');
+      await expect(page.getByRole('button',{name:fr?'Filtres':'Filters',exact:true})).toBeFocused();
+      await page.keyboard.press('Tab');
       const history = () => page.evaluate(() => [location.href, window.history.length]);
       const resize = async width => {
         await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
@@ -803,6 +924,8 @@ try {
         if (phone) {
           await search.focus();
           await page.keyboard.press('Tab');
+          await expect(page.getByRole('button',{name:fr?'Filtres':'Filters',exact:true})).toBeFocused();
+          await page.keyboard.press('Tab');
         } else {
           await field.focus();
           await page.keyboard.press('Shift+Tab');
@@ -820,7 +943,7 @@ try {
         }
         if (phone) await expect(byCard(page)).toBeVisible();
         await page.keyboard.press('Tab');
-        if (phone) await expect(page.getByRole('button', { name: /Douala$/ }).first()).toBeFocused();
+        if (phone) await expect(page.getByRole('button', { name: /^(See all|Tout voir) · .*Douala$/ }).first()).toBeFocused();
         else await expect(field).toBeFocused();
         await tabs.first().click();
         await selected(0);
@@ -990,8 +1113,8 @@ try {
           await expect(card.getByText(inquiry.disclaimer, { exact: true })).toBeVisible();
           const confirmedDate = new Intl.DateTimeFormat(locale === 'fr' ? 'fr-CM' : 'en-CM', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date('2026-10-25T12:00:00.000Z'));
           await expect(card.getByTestId('listing-card-availability')).toContainText(`${inquiry.confirmed} ${confirmedDate}`);
-          await expect(card.getByRole('button', { name: inquiry.viewing, exact: true })).toBeEnabled();
-          await expect(card.getByRole('button', { name: inquiry.message, exact: true })).toBeEnabled();
+          await expect(page.getByRole('button', { name: inquiry.viewing, exact: true })).toBeEnabled();
+          await expect(page.getByRole('button', { name: inquiry.message, exact: true })).toBeEnabled();
           await expect(card.getByText(inquiry.handoff, { exact: true })).toBeVisible();
           await expect(card.getByText(inquiry.safety, { exact: true })).toBeVisible();
           await expect(card.getByText(inquiry.sample, { exact: true })).toBeVisible();
@@ -1013,9 +1136,16 @@ try {
             };
           });
           assert.equal(presentation.background, 'rgb(255, 255, 255)', 'Reference pricing card has a light surface');
-          assert.ok(presentation.currencySize < presentation.amountSize / 2, 'Currency is secondary to the amount');
+          if (width < 768) {
+            await expect(amount).toHaveCSS('font-weight', '400');
+            await expect(amount).toHaveCSS('color', 'rgb(34, 35, 33)');
+            assert.equal(presentation.amountSize, 18);
+            assert.equal(presentation.currencySize, 12);
+          } else {
+            assert.ok(presentation.currencySize < presentation.amountSize / 2, 'Currency is secondary to the amount');
+          }
           assert.equal(presentation.currencyText.trim(), 'XAF');
-          assert.equal(presentation.currencyColor, 'rgb(14, 59, 46)', 'Currency remains readable on the light surface');
+          assert.equal(presentation.currencyColor, 'rgb(34, 35, 33)', 'Currency remains readable on the light surface');
           assert.ok(presentation.unclipped && presentation.withinViewport, 'Complete localized amount fits without clipping or horizontal overflow');
           const periodSize = await period.evaluate(element => parseFloat(getComputedStyle(element).fontSize));
           assert.ok(periodSize < presentation.amountSize, 'Billing period is visually secondary');
@@ -1063,8 +1193,8 @@ try {
       assert.ok(namePresentation.height > namePresentation.lineHeight * 1.5, 'The long name wraps onto multiple lines');
       assert.equal(namePresentation.clipped, false, 'The complete name is readable without an ellipsis or clipping');
       const inquiry = inquiryCopy[locale];
-      await expect(card.getByRole('button', { name: inquiry.viewing, exact: true })).toBeEnabled();
-      await expect(card.getByRole('button', { name: inquiry.message, exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: inquiry.viewing, exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: inquiry.message, exact: true })).toBeEnabled();
       await expect(card.getByText(inquiry.safety, { exact: true })).toBeVisible();
       await inquiryPanelFits(card);
       await card.screenshot({ path: resolve(evidenceDirectory, `inquiry-long-provider-320-${locale}.png`), animations: 'disabled' });
@@ -1092,7 +1222,7 @@ try {
       const inquiry = inquiryCopy[locale];
       await expect(card.getByText(inquiry.handoff, { exact: true })).toBeVisible();
       for (const [index, label] of [inquiry.viewing, inquiry.message].entries()) {
-        const button = card.getByRole('button', { name: label, exact: true });
+        const button = page.getByRole('button', { name: label, exact: true });
         await expect(button).toBeEnabled();
         await button.focus();
         await expect(button).toBeFocused();
@@ -1101,13 +1231,19 @@ try {
         if (index === 0) await page.keyboard.press('Enter');
         else await button.click();
         const popup = await newPage;
-        await expect(popup).toHaveURL(destination);
+        await expect(popup).toHaveURL(destination + (index === 0 ? "#viewing" : "#message"));
         await expect(popup.getByRole('heading', { name: 'TEST · Pachi web handoff', exact: true })).toBeVisible();
         await expect(page).toHaveURL(original);
         await expect(card.getByTestId('listing-provider-name')).toHaveText(inquiry.provider);
         await popup.close();
       }
       assert.deepEqual(webReads, [{ url: destination, method: 'GET' }, { url: destination, method: 'GET' }], 'Both contact choices open only the configured safe web listing');
+      const providerPage = context.waitForEvent('page');
+      await page.getByRole('button',{name:locale==='fr'?'Écrire au prestataire sur le web':'Message on Pachi web',exact:true}).click();
+      const opened = await providerPage;
+      await expect(opened).toHaveURL(destination+'#message');
+      await opened.close();
+      assert.deepEqual(webReads,Array(3).fill({url:destination,method:'GET'}));
       assert.deepEqual(forbidden, [], 'A handoff never submits a contact/viewing request or calls account/session endpoints');
       await inquiryPanelFits(card);
       await card.screenshot({ path: resolve(evidenceDirectory, `inquiry-web-handoff-${width}-${locale}.png`), animations: 'disabled' });
@@ -1298,23 +1434,263 @@ try {
     await expect(page.getByText('14:00', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Rental terms', exact: true })).toHaveCount(0);
   });
+  for (const fr of [false, true]) {
+    const width = fr ? 320 : 390;
+    const key = fr ? 'fr320' : 'en390';
+    await check('guest hearts and Explore '+key, width, 'normal', async page => {
+      const heart = page.getByRole('button', {name: fr ? /^Gérer les favoris ·/ : /^Manage saved listing ·/}).first();
+      const explore = page.getByRole('button', {name:fr?'Explorer':'Explore',exact:true});
+      const back = page.getByRole('button', {name:fr?'Retour':'Back',exact:true});
+      const management = async () => {
+        await heart.click();
+        await expect(page).toHaveURL(/member.*listing=/);
+        await expect(page.getByText(fr ? /Cette application n’est pas connectée/ : /This app is not signed in/)).toBeVisible();
+      };
+      for (const path of ['/listings','/listings/'+firstListingId]) {
+        await page.goto(base+path);
+        await management();
+        await back.click();
+        await expect(page).toHaveURL(base+path);
+        await management();
+        await explore.click();
+        await expect(page).toHaveURL(base+'/');
+        await expect(byCard(page)).toBeVisible();
+      }
+    }, {locale:fr?'fr-CM':'en-GB'});
+    await check('Saved fallback and detail hierarchy '+key, width, 'normal', async page => {
+      await page.goto(base+'/listings/'+firstListingId+'?returnTo='+encodeURIComponent('/member?section=saved'));
+      const reviews=page.getByTestId('published-reviews');
+      await expect(reviews).toContainText(fr?'0 avis publié':'0 eligible published reviews');
+      const title=page.getByRole('heading',{name:fixtureTitle});
+      const price=page.getByTestId('listing-price-amount');
+      const area=page.getByText(fr?'Superficie':'Floor area',{exact:true});
+      const coords=await Promise.all([title,price,area].map(async el=>(await el.boundingBox()).y));
+      assert.ok(coords[0]<coords[1] && coords[1]<coords[2]);
+      const view=page.getByTestId('listing-request-viewing');
+      const dock=page.getByTestId('property-dock');
+      const top=(await dock.boundingBox()).y;
+      await expect(view).toBeInViewport({ratio:1});
+      await page.getByTestId('listing-provider').evaluate(el=>el.scrollIntoView({block:'center'}));
+      assert.equal((await dock.boundingBox()).y,top);
+      for (const id of ['listing-request-viewing','listing-message-provider']) {
+        const button=page.getByTestId(id);
+        await expect(button).toBeInViewport({ratio:1});
+        await button.click({trial:true});
+      }
+      await screenshot(page,'actions-'+key);
+      await reviews.scrollIntoViewIfNeeded();
+      await expect(reviews).toBeInViewport({ratio:1});
+      assert.ok(await reviews.evaluate(el=>el.getBoundingClientRect().bottom)<=top);
+      await screenshot(page,'zero-'+key);
+      await page.getByRole('button',{name:fr?'Retour':'Back',exact:true}).click();
+      await expect(page).toHaveURL(base+'/member?section=saved');
+    }, {locale:fr?'fr-CM':'en-GB'});
+    await check('fixed action dock and private preview sharing '+key,width,'normal',async page=>{
+      await page.addInitScript(()=>{
+        Object.defineProperty(navigator,'share',{value:async()=>{window.shareCalls++;}});
+        window.shareCalls=0;
+      });
+      await page.goto(base+'/listings/'+firstListingId);
+      const share=page.getByRole('button',{name:fr?'Partage indisponible ici.':'Sharing is unavailable here.',exact:true});
+      await share.click();
+      await expect(page.getByRole('alert').filter({hasText:fr?'Partage':'Sharing'})).toBeVisible();
+      assert.equal(await page.evaluate(()=>window.shareCalls),0);
+      await share.click();
+      const dock=page.getByTestId('property-dock');
+      const terms=page.getByRole('heading',{name:fr?'Conditions de location':'Rental terms',exact:true});
+      await terms.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await expect(terms).toBeInViewport({ratio:1});
+      await screenshot(page,'terms-'+key);
+      await page.setViewportSize({width,height:380});
+      await page.addStyleTag({content:'[data-testid="property-dock"] [role="button"] div {font-size:21px!important;line-height:27px!important}'});
+      const last=page.getByTestId('listing-price-card');
+      await last.evaluate(el=>el.scrollIntoView({block:'end'}));
+      const box=await dock.boundingBox();
+      assert.ok(box.y>=190 && box.y+box.height<=381);
+      assert.ok(await last.evaluate(el=>el.getBoundingClientRect().bottom)<=box.y+1);
+      for(const id of ['listing-request-viewing','listing-message-provider']){
+        const action=page.getByTestId(id);
+        await expect(action).toBeInViewport({ratio:1});
+        await action.click({trial:true});
+        assert.ok(await action.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+      }
+      await screenshot(page,'short-'+key);
+    },{locale:fr?'fr-CM':'en-GB'});
+    await check('plot without photos '+key,width,'legacy-land',async page=>{
+      await page.goto(base+'/listings/00000000-0000-4000-8000-000000000211');
+      await expect(page.getByText(fr?'Superficie du terrain':'Plot area',{exact:true})).toBeVisible();
+      await expect(page.getByText(fr?'Les photos ne sont pas encore disponibles':'Photos are not available yet',{exact:true})).toBeVisible();
+      await expect(page.getByText(/^(Bedrooms|Bathrooms|Chambres|Salles de bains?|Furnishing|Ameublement)$/i)).toHaveCount(0);
+      await expect(page.getByTestId('listing-price-card')).toContainText(fr?'prix total':'total price');
+      await screenshot(page,'land-'+key);
+    },{locale:fr?'fr-CM':'en-GB'});
+  }
+  for(const width of [320,390])for(const fr of [false,true]){
+    const key=(fr?'fr':'en')+width;
+    await check('declared amenities '+key,width,'amenities',async page=>{
+      await page.setViewportSize({width,height:width===320?760:844});
+      await page.goto(base);
+      await byCard(page).click();
+      const offers=page.getByTestId('offers');
+      await expect(offers).toContainText(fr?'Clôture · Indisponible':'Fencing · Absent');
+      await expect(offers).toContainText(fr?'Raccordement à l’eau · Disponible':'Water connection · Present');
+      const last=fr?'Climatisation':'Air conditioning';
+      await expect(offers).not.toContainText(last);
+      const toggle=offers.getByRole('button',{name:fr?'Voir tous les équipements':'Show all amenities'});
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+      await expect(offers).toContainText(last);
+      await expect(offers.getByRole('button')).toHaveAttribute('aria-expanded','true');
+      await offers.evaluate(e=>e.scrollIntoView({block:'center'}));
+      await expect(offers).toBeInViewport({ratio:1});
+      await screenshot(page,'amenities-'+key);
+      await offers.getByRole('button').click();
+      await expect(offers).not.toContainText(last);
+      await expect(toggle).toHaveAttribute('aria-expanded','false');
+    },{locale:fr?'fr-CM':'en-GB'});
+    await check('unknown amenities '+key,width,'limited-reviews',async page=>{
+      await page.goto(base+'/listings/'+firstListingId);
+      const offers=page.getByTestId('offers');
+      await expect(offers).toContainText(fr?'Les équipements non déclarés restent inconnus':'Undeclared amenities are unknown');
+      await expect(offers).not.toContainText(/Absent|Indisponible/);
+      await expect(offers.getByRole('button')).toHaveCount(0);
+      await offers.evaluate(e=>e.scrollIntoView({block:'center'}));
+      await screenshot(page,'unknown-'+key);
+    },{locale:fr?'fr-CM':'en-GB'});
+    await check('plot amenities '+key,width,'plot-amenities',async page=>{
+      await page.goto(base+'/listings/00000000-0000-4000-8000-000000000211');
+      const offers=page.getByTestId('offers');
+      await expect(offers).toContainText(fr?'Clôture · Indisponible':'Fencing · Absent');
+      await expect(offers).not.toContainText(/Air conditioning|Climatisation|Furnishing|Ameublement/);
+      await expect(offers.getByRole('button')).toHaveCount(0);
+      await offers.evaluate(e=>e.scrollIntoView({block:'center'}));
+      await screenshot(page,'plot-amenities-'+key);
+    },{locale:fr?'fr-CM':'en-GB'});
+    await check('annotated full listing '+key,width,'published-reviews',async page=>{
+      await page.setViewportSize({width,height:width===320?760:844});
+      await page.goto(base);
+      await byCard(page).click();
+      const article=page.getByTestId('listing-article');
+      const dock=page.getByTestId('property-dock');
+      await expect(page.getByTestId('review-preview')).toHaveCount(2);
+      await expect(page.getByText('1 / 3 photos',{exact:true})).toBeVisible();
+      await expect(page.getByTestId('key-facts')).toBeInViewport({ratio:1});
+      await expect(page.getByTestId('published-reviews')).toContainText(fr?'4,33 / 5':'4.33 / 5');
+      await capture(page,'annotated-'+key);
+      const bottom=(await dock.boundingBox()).y;
+      for(const part of ['commercial-terms','offers','public-area','review-section','listing-provider','availability','policies']){
+        const el=page.getByTestId(part);
+        await el.evaluate(e=>e.scrollIntoView({block:'center'}));
+        await expect(el).toBeInViewport();
+        assert.equal((await dock.boundingBox()).y,bottom);
+        await screenshot(page,key+'-'+part);
+      }
+      const btn=name=>page.getByRole('button',{name,exact:true});
+      const rail=page.getByTestId('review-preview').last();
+      await rail.evaluate(el=>el.scrollIntoView({block:'center',inline:'end'}));
+      await expect(rail).toBeInViewport({ratio:0.99});
+      await screenshot(page,key+'-rail');
+      const all=btn(fr?'Afficher tous les avis':'Show all reviews');
+      await all.focus();await page.keyboard.press('Enter');
+      await expect(all.or(btn(fr?'Réduire la liste':'Show fewer reviews'))).toHaveAttribute('aria-expanded','true');
+      await btn(fr?'Avis suivants':'Load more reviews').click();
+      await expect(page.getByTestId('review-preview')).toHaveCount(3);
+      await expect(page.getByText('TEST · Seeker 1',{exact:true})).toBeVisible();
+      await btn(fr?'Comment fonctionnent les avis ?':'How reviews work').click();
+      await expect(page.getByText(fr?/^Seuls les participants/:/^Only participants/)).toBeVisible();
+      await screenshot(page,key+'-expanded');
+      await btn(fr?'Explorer ce secteur':'Browse this area').click();
+      await expect(page).toHaveURL(/listings\?/);
+      await expect.poll(()=>lastSearch().get('neighborhood')).toBe('Akwa');
+      assert.equal(lastSearch().get('city'),'Douala');assert.equal(lastSearch().get('region'),'Littoral');
+      await expect(byCard(page)).toBeVisible();await page.goBack();await expect(article).toBeVisible();
+    },{locale:fr?'fr-CM':'en-GB'});
+  }
+  await check('limited public reviews and unknown facts',320,'limited-reviews',async page=>{
+    await page.goto(base+'/listings/'+firstListingId);
+    await expect(page.getByTestId('review-preview')).toHaveCount(2);
+    await expect(page.getByTestId('published-reviews')).toContainText('An average appears after 3');
+    await expect(page.getByTestId('availability')).toContainText('Confirm timing');
+    await expect(page.getByTestId('offers')).toContainText('No amenities have been confirmed');
+    await page.getByTestId('offers').evaluate(e=>e.scrollIntoView({block:'center'}));
+    await screenshot(page,'unknown-offers');
+  });
   await check('reputation failure leaves detail available and never fabricates an aggregate', 390, 'reviews-unavailable', async page => {
     await page.goto(`${base}/listings/${firstListingId}`);
     await expect(page.getByRole('heading', { name: fixtureTitle, exact: true })).toBeVisible();
     await expect(page.getByText('Published reputation is temporarily unavailable.', { exact: true })).toBeVisible();
     await expect(page.getByText('0 eligible published reviews', { exact: true })).toHaveCount(0);
+    await page.getByText('Published reputation is temporarily unavailable.',{exact:true}).scrollIntoViewIfNeeded();
+    await screenshot(page,'review-error');
     preview.setScenario('normal');
     await page.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(page.getByText('0 eligible published reviews', { exact: true })).toBeVisible();
     await expect(page.getByText('An average appears after 3 eligible published reviews.', { exact: true })).toBeVisible();
   });
-  await check('gallery supports distinct photographs and full-screen navigation', 390, 'normal', async page => {
+  for (const width of [320, 390]) {
+    for (const fr of [false, true]) {
+      await check(`immersive photo gestures and keyboard return (${fr ? 'fr' : 'en'})`, width, 'normal', async page => {
+        if (width === 320) await page.setViewportSize({ width, height: 760 });
+        await page.goto(base);
+        if (fr) await frenchToggle(page).click();
+        await byCard(page).click();
+        const label = n => `Photo ${n} ${fr ? 'sur' : 'of'} 3`;
+        const photo = page.getByRole('button', { name: /Photo [123] (of|sur) 3/ });
+        await expect(photo).toHaveAccessibleName(new RegExp(label(1)));
+        await expect(page.getByRole('button', { name: /Select photo|Choisir la photo/ })).toHaveCount(0);
+        await expect(page.getByTestId('listing-price-amount')).toBeInViewport({ ratio: 1 });
+        await capture(page, `immersive-${fr ? 'fr' : 'en'}-${width}`);
+        const box = await photo.boundingBox();
+        assert.equal(box.x, 0);
+        assert.equal(box.width, width);
+        assert.ok(Math.abs(box.height - width * 303 / 390) < 1);
+        const session = await page.context().newCDPSession(page);
+        await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        const swipe = async (frame, direction) => {
+          const y = frame.y + frame.height / 2;
+          for (const step of [0, 1, 2, 3, 4]) {
+            const x = width / 2 + direction * (step - 2) * 30;
+            await session.send('Input.dispatchTouchEvent', { type: step ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }] });
+          }
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        };
+        await swipe(box, -1);
+        await expect(photo).toHaveAccessibleName(new RegExp(label(2)));
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await photo.focus();
+        await page.keyboard.press('ArrowRight');
+        await expect(photo).toHaveAccessibleName(new RegExp(label(3)));
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog');
+        const close = dialog.getByRole('button', { name: fr ? 'Fermer la galerie photo' : 'Close photo gallery' });
+        await expect(close).toBeFocused();
+        await expect(dialog.getByText(label(3))).toBeVisible();
+        await capture(page, `viewer-${fr ? 'fr' : 'en'}-${width}`);
+        await swipe(await dialog.getByRole('img').first().boundingBox(), 1);
+        await expect(dialog.getByText(label(2))).toBeVisible();
+        if (width === 320) {
+          await page.setViewportSize({ width: 760, height: 320 });
+          await expect(dialog.getByText(label(2))).toBeInViewport({ ratio: 1 });
+          await expect(close).toBeInViewport({ ratio: 1 });
+          await page.setViewportSize({ width, height: 760 });
+        }
+        await page.keyboard.press('ArrowLeft');
+        await expect(dialog.getByText(label(1))).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(photo).toBeFocused();
+        await expect(photo).toHaveAccessibleName(new RegExp(label(1)));
+        await page.getByRole('button', { name: fr ? 'Retour' : 'Back', exact: true }).click();
+        await expect(byCard(page)).toBeFocused();
+      });
+    }
+  }
+  for (const width of [390, 900]) await check('gallery supports distinct photographs and full-screen navigation', width, 'normal', async page => {
     await page.goto(`${base}/listings/${firstListingId}`);
-    await expect(page.getByText('Photo 1 of 3', { exact: true })).toBeVisible();
+    await expect(page.getByText(width === 390 ? '1 / 3 photos' : 'Photo 1 of 3', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Next photo', exact: true }).click();
-    await expect(page.getByText('Photo 2 of 3', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Select photo 3', exact: true }).click();
-    await expect(page.getByText('Photo 3 of 3', { exact: true })).toBeVisible();
+    await expect(page.getByText(width === 390 ? '2 / 3 photos' : 'Photo 2 of 3', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: width === 390 ? 'Next photo' : 'Select photo 3', exact: true }).click();
+    await expect(page.getByText(width === 390 ? '3 / 3 photos' : 'Photo 3 of 3', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Open full-screen photo gallery', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
@@ -1323,7 +1699,8 @@ try {
     await expect(dialog.getByText('Photo 2 of 3', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Close photo gallery', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Close photo gallery', exact: true })).toHaveCount(0);
-    await expect(page.getByText('Photo 2 of 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open full-screen photo gallery', exact: true })).toBeFocused();
+    await expect(page.getByText(width === 390 ? '2 / 3 photos' : 'Photo 2 of 3', { exact: true })).toBeVisible();
   });
   await check('empty inventory remains distinct from network failure', 390, 'empty', async page => {
     await page.goto(`${base}/listings`);

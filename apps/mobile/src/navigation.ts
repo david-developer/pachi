@@ -4,10 +4,13 @@ import {
   validateQuery,
 } from "./data/marketplace";
 
+export const savedReturn = "/member?section=saved";
+
 /** A public search return route is data, never an arbitrary redirect target. */
 export function safeReturnTo(
   value: string | string[] | undefined,
-): "/" | "/listings" | `/listings?${string}` {
+): typeof savedReturn | "/" | "/listings" | `/listings?${string}` {
+  if (value === savedReturn) return savedReturn;
   if (
     typeof value !== "string" ||
     !value.startsWith("/") ||

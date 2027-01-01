@@ -54,3 +54,65 @@ test('property specifications preserve failed input, save, reload, and refresh r
   for (const label of ['Provider profile', 'Provider identity verification', 'Authority risk-hold evaluation']) await expect(checks.filter({ hasText: label })).toHaveClass(/readinessBlocked/);
   await expect(page.getByRole('button', { name: 'Submit for review' })).toBeDisabled();
 });
+
+test('create a plot, preserve declarations on conflict, edit and explicitly clear', async ({ page }) => {
+  const evidence = process.env.PACHI_MOBILE_EVIDENCE_DIR;
+  let version = 0;
+  let attempts = 0;
+  let entries = [{ id: 'FENCED', state: 'PRESENT' }, { id: 'WATER_CONNECTION', state: 'ABSENT' }];
+  const plot = () => ({ id: 'synthetic-plot', version, property_type: 'LAND', region: 'Littoral', city: 'Douala',
+    neighborhood: 'Synthetic area', relationship_type: 'OWNER', bedrooms: null, bathrooms: null, size_sqm: '725.5',
+    furnishing: null, amenities: entries });
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/session') return route.fulfill({ json: { authenticated: true, participationAllowed: true, accountState: 'ACTIVE', csrfToken: 'synthetic-csrf' } });
+    if (path === '/api/account/provider/verification') return route.fulfill({ json: { case: null, synthetic_intake_available: false } });
+    if (path === '/api/account/listing-drafts') return route.fulfill({ json: { drafts: [] } });
+    if (path === '/api/account/properties' && request.method() === 'GET') return route.fulfill({ json: { properties: version ? [plot()] : [] } });
+    expect(request.headers()['x-csrf-token']).toBe('synthetic-csrf');
+    const body = request.postDataJSON();
+    if (path === '/api/account/properties' && request.method() === 'POST') {
+      expect(body).toMatchObject({ property_type: 'LAND', amenities: entries });
+    } else {
+      expect(path).toBe('/api/account/properties/synthetic-plot/specifications');
+      expect(request.method()).toBe('PATCH');
+      expect(body.expected_version).toBe(version);
+      for (const field of ['bedrooms', 'bathrooms', 'furnishing']) expect(body).not.toHaveProperty(field);
+      expect(body.amenities).toEqual(version === 1 ? [{ id: 'FENCED', state: 'ABSENT' }] : []);
+      if (!attempts++) return route.fulfill({ status: 409, json: { code: 'STALE_VERSION' } });
+      entries = body.amenities;
+    }
+    version++;
+    return route.fulfill({ json: plot() });
+  });
+  await page.goto('/provider');
+  const create = page.locator('form').filter({ hasText: 'Save property' });
+  await create.getByLabel('Air conditioning').selectOption('PRESENT');
+  await create.getByLabel('Property type').selectOption('LAND');
+  await expect(create.getByLabel('Air conditioning')).toHaveCount(0);
+  await create.getByLabel('Neighborhood').fill('Synthetic area');
+  await create.getByLabel('Fencing').selectOption('PRESENT');
+  await create.getByLabel('Water connection').selectOption('ABSENT');
+  if (evidence) await create.screenshot({ path: evidence + '/create.png' });
+  await create.getByText('Save property').click();
+  await page.getByText('Edit specifications').click();
+  const edit = page.getByRole('form', { name: 'Edit property specifications' });
+  await expect(edit.getByLabel(/Bedrooms|Bathrooms|Furnishing/)).toHaveCount(0);
+  await expect(edit.getByLabel('Fencing')).toHaveValue('PRESENT');
+  await expect(edit.getByLabel('Water connection')).toHaveValue('ABSENT');
+  await edit.getByLabel('Water connection').selectOption('');
+  await edit.getByLabel('Fencing').selectOption('ABSENT');
+  await edit.getByText('Save specifications').click();
+  await expect(edit.getByRole('alert')).toContainText('changed elsewhere');
+  await expect(edit.getByLabel('Fencing')).toHaveValue('ABSENT');
+  if (evidence) await edit.screenshot({ path: evidence + '/edit.png' });
+  await edit.getByText('Save specifications').click();
+  await expect(page.getByText('Property specifications saved.')).toBeVisible();
+  await edit.getByLabel('Fencing').selectOption('');
+  await edit.getByText('Save specifications').click();
+  await expect.poll(() => version).toBe(3);
+  await page.reload();
+  await page.getByText('Edit specifications').click();
+  await expect(edit.getByLabel('Fencing')).toHaveValue('');
+});

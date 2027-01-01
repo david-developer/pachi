@@ -57,10 +57,10 @@ export function HomeHeroMedia({ listing, loading }: { listing: PublicListing | u
   </div>;
 }
 
-export function MarketplaceHeader({ active }: { active?: 'home' | 'listings'; compact?: boolean }) {
+export function MarketplaceHeader({ active }: { active?: 'home' | 'listings' | 'saved'; compact?: boolean }) {
   const menu = useRef<HTMLDetailsElement>(null);
   function closeMenu() { if (menu.current) menu.current.open = false; }
-  const navigation = <><Link href="/listings?purpose=RENT" onClick={closeMenu}>Rent</Link><Link href="/listings?purpose=SALE" onClick={closeMenu}>Buy</Link><Link href="/listings?purpose=SHORT_LET" onClick={closeMenu}>Short let</Link></>;
+  const navigation = <><Link href="/listings?purpose=RENT" onClick={closeMenu}>Rent</Link><Link href="/listings?purpose=SALE" onClick={closeMenu}>Buy</Link><Link href="/listings?purpose=SHORT_LET" onClick={closeMenu}>Short let</Link><Link href="/saved" aria-current={active === 'saved' ? 'page' : undefined} onClick={closeMenu}>Saved</Link></>;
 
   return <><a className="skipLink" href="#main-content">Skip to content</a><header className="marketplaceHeader"><div className="marketplaceContainer marketplaceHeaderInner"><Link className="marketplaceBrand" href="/" aria-label="Pachi home" aria-current={active === 'home' ? 'page' : undefined}><PachiWordmark /></Link><nav className="marketplaceDesktopNav" aria-label="Property search">{navigation}</nav><div className="marketplaceHeaderActions"><Link className="accountLink" href="/account">Account</Link><Link className="providerLink" href="/account#provider-profile">List a property <span aria-hidden="true">↗</span></Link></div><details ref={menu} className="marketplaceMenu" onKeyDown={(event) => { if (event.key === 'Escape') { closeMenu(); menu.current?.querySelector('summary')?.focus(); } }}><summary>Menu <span className="menuLines" aria-hidden="true"><i /><i /></span></summary><nav aria-label="Mobile navigation">{navigation}<Link href="/account" onClick={closeMenu}>Your account</Link><Link href="/account#provider-profile" onClick={closeMenu}>List a property</Link><Link href="/conversations" onClick={closeMenu}>Conversations</Link></nav></details></div></header></>;
 }

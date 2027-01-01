@@ -7,6 +7,7 @@ void test("detail fallback preserves supported search state without accepting re
     "/listings?purpose=RENT&city=Buea&sort=price_asc",
   );
   assert.equal(safeReturnTo("/"), "/");
+  assert.equal(safeReturnTo("/member?section=saved"), "/member?section=saved");
   assert.equal(
     safeReturnTo("/listings?city=Douala&cursor=opaque"),
     "/listings?city=Douala",
@@ -17,6 +18,10 @@ void test("detail fallback preserves supported search state without accepting re
     "//evil.invalid",
     "https://evil.invalid",
     "/account",
+    "/member",
+    "/member?section=profile",
+    "/member?section=saved&listing=private",
+    "/member?section=saved#other",
     "/listings?max_price=bad",
     "/listings?city=Buea&city=Douala",
     "/listings#secret",

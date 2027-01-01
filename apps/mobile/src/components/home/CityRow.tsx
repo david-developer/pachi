@@ -1,4 +1,5 @@
 import type { PublicListing } from "@pachi/contracts";
+import { Heart } from "../../Saved";
 import { Link } from "expo-router";
 import { useState } from "react";
 import {
@@ -22,6 +23,8 @@ import {
 import { useLocale } from "../../locale";
 import { colors, typography } from "../../ui";
 import { HomeIcon, surface, type Purpose } from "./HomeControls";
+
+const compactPhotoRatio = 168 / 127;
 
 function HomeCard({
   listing,
@@ -52,8 +55,10 @@ function HomeCard({
   ].join(" ");
   const { beds, baths, area } = propertyFacts(property, locale, t);
   const specs = [beds, baths, area].filter((value) => value !== null);
-  const isHome =
-    property.property_type === "APARTMENT" || property.property_type === "HOUSE";
+  const showFacts =
+    property.property_type === "APARTMENT" ||
+    property.property_type === "HOUSE" ||
+    property.property_type === "LAND";
   const facts = [
     listing.title,
     amount,
@@ -70,105 +75,98 @@ function HomeCard({
     uri !== failed &&
     mixed &&
     (purpose === "SHORT_LET" || purpose === "SALE");
+
   return (
-    <Link
-      asChild
-      push
-      href={{ pathname: "/listings/[id]", params: { id, returnTo: "/" } }}
-    >
-      <Pressable
-        accessibilityRole="link"
-        onFocus={({ currentTarget }) => {
-          // A visible sliver is enough for browsers to skip automatic focus scrolling.
-          if (
-            Platform.OS === "web" &&
-            "matches" in currentTarget &&
-            typeof currentTarget.matches === "function" &&
-            currentTarget.matches(":focus-visible") &&
-            "scrollIntoView" in currentTarget &&
-            typeof currentTarget.scrollIntoView === "function"
-          ) {
-            currentTarget.scrollIntoView({
-              inline: "center",
-              block: "nearest",
-            });
-          }
-        }}
-        testID={"listing-card-" + id}
-        accessibilityLabel={[
-          facts,
-          caption,
-          (!uri || uri === failed) && missing,
-        ]
-          .filter(Boolean)
-          .join(", ")}
-        style={{ width, borderRadius: 18 }}
+    <View style={{ width }}>
+      <Link
+        asChild
+        push
+        href={{ pathname: "/listings/[id]", params: { id, returnTo: "/" } }}
       >
-        <View
-          style={[styles.cover, { minHeight: width / (single ? 1.94 : 1.055) }]}
+        <Pressable
+          accessibilityRole="link"
+          onFocus={({ currentTarget }) => {
+            // A visible sliver is enough for browsers to skip automatic focus scrolling.
+            if (
+              Platform.OS === "web" &&
+              "matches" in currentTarget &&
+              typeof currentTarget.matches === "function" &&
+              currentTarget.matches(":focus-visible") &&
+              "scrollIntoView" in currentTarget &&
+              typeof currentTarget.scrollIntoView === "function"
+            ) {
+              currentTarget.scrollIntoView({
+                inline: "center",
+                block: "nearest",
+              });
+            }
+          }}
+          testID={"listing-card-" + id}
+          accessibilityLabel={[
+            facts,
+            caption,
+            (!uri || uri === failed) && missing,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          style={{ width, borderRadius: 10 }}
         >
-          {uri && uri !== failed ? (
-            <Image
-              key={uri}
-              source={{ uri }}
-              accessible={false}
-              resizeMode="cover"
-              style={StyleSheet.absoluteFill}
-              onError={() => setFailed(uri)}
-            />
-          ) : (
-            <View style={styles.placeholder}>
-              <HomeIcon name="photo" size={30} color={surface.secondary} />
-              <Text style={styles.missing}>{missing}</Text>
-            </View>
-          )}
-          {badge && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                {purpose === "SHORT_LET"
-                  ? t("shortLet")
-                  : purposeLabel(purpose, locale)}
-              </Text>
-            </View>
-          )}
-        </View>
-        <Text
-          style={[
-            styles.title,
-            width < 150 && { fontSize: 13 },
-            single && { fontSize: 15 },
-          ]}
-        >
-          {caption}
-          {property.property_type === "LAND" && area ? `\n${area}` : null}
-        </Text>
-        <Text
-          style={[
-            styles.price,
-            width < 150 && {
-              fontSize: 12,
-              paddingHorizontal: 1,
-              letterSpacing: -0.18,
-            },
-            single && { fontSize: 14 },
-          ]}
-        >
-          {amount.replace(/ (\S+)$/, "\u00a0$1")}
-        </Text>
-        {isHome && specs.length > 0 && (
-          <View style={styles.specs}>
-            {specs.map((label) => (
-              <Text key={label} style={styles.spec}>
-                {label}
-              </Text>
-            ))}
+          <View
+            style={[
+              styles.cover,
+              {
+                minHeight: Math.round(
+                  width / (single ? 1.94 : compactPhotoRatio),
+                ),
+              },
+            ]}
+          >
+            {uri && uri !== failed ? (
+              <Image
+                key={uri}
+                source={{ uri }}
+                accessible={false}
+                resizeMode="cover"
+                style={StyleSheet.absoluteFill}
+                onError={() => setFailed(uri)}
+              />
+            ) : (
+              <View style={styles.placeholder}>
+                <HomeIcon name="photo" size={30} color={surface.secondary} />
+                <Text style={styles.missing}>{missing}</Text>
+              </View>
+            )}
+            {badge && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {purpose === "SHORT_LET"
+                    ? t("shortLet")
+                    : purposeLabel(purpose, locale)}
+                </Text>
+              </View>
+            )}
           </View>
-        )}
-      </Pressable>
-    </Link>
+          <Text style={styles.title}>{caption}</Text>
+          <Text style={styles.price}>
+            {amount.replace(/ (\S+)$/, "\u00a0$1")}
+          </Text>
+          {showFacts && specs.length > 0 && (
+            <View style={styles.specs}>
+              {specs.map((label) => (
+                <Text key={label} style={styles.spec}>
+                  {label}
+                </Text>
+              ))}
+            </View>
+          )}
+        </Pressable>
+      </Link>
+      <Heart overlay id={id} title={listing.title} />
+    </View>
   );
 }
 
+const cardGap = 11;
 const headings = {
   "": "cityProperties",
   RENT: "cityRent",
@@ -195,9 +193,10 @@ export function CityRow({
   const { fontScale } = useWindowDimensions();
   const single = items.length === 1 || width / fontScale < 290;
   const available = width - 2 * gutter;
-  const cardWidth = single
-    ? available
-    : (available - (items.length > 2 ? (width < 360 ? 12 : 15) : 11)) / 2;
+  const showActionLabel = available / fontScale >= 280;
+  // Reserve a glimpse of the next property only when there is one.
+  const peek = items.length > 2 ? (width < 360 ? 1 : 4) : 0;
+  const cardWidth = single ? available : (available - cardGap - peek) / 2;
   return (
     <View>
       <Pressable
@@ -209,7 +208,8 @@ export function CityRow({
         <Text accessibilityRole="header" style={styles.city}>
           {label}
         </Text>
-        <View style={styles.round}>
+        <View style={showActionLabel ? styles.action : styles.round}>
+          {showActionLabel && <Text style={styles.seeAll}>{t("seeAll")}</Text>}
           <HomeIcon name="next" />
         </View>
       </Pressable>
@@ -233,7 +233,62 @@ export function CityRow({
   );
 }
 
+export function PlotRow({
+  listing,
+  onPress,
+}: {
+  listing: PublicListing;
+  onPress: () => void;
+}) {
+  const { client } = useMarketplace();
+  const { t, locale } = useLocale();
+  const [failed, setFailed] = useState<string>();
+  const uri = client.mediaUrl(
+    listing.id,
+    listing.media.find((item) => item.is_cover) ?? listing.media[0],
+  );
+  const { area } = propertyFacts(listing.property, locale, t);
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.plot}>
+      <View style={styles.thumb}>
+        {uri && uri !== failed ? (
+          <Image
+            accessible={false}
+            source={{ uri }}
+            style={StyleSheet.absoluteFill}
+            onError={() => setFailed(uri)}
+          />
+        ) : (
+          <HomeIcon name="photo" />
+        )}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.title}>{t("plots")}</Text>
+        <Text style={styles.spec}>
+          {[locationLabel(listing), area].filter(Boolean).join(" · ")}
+        </Text>
+      </View>
+      <HomeIcon name="next" />
+    </Pressable>
+  );
+}
 const styles = StyleSheet.create({
+  plot: {
+    marginHorizontal: 18,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+  },
+  thumb: {
+    width: 60,
+    height: 54,
+    borderRadius: 8,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: surface.quiet,
+  },
   heading: {
     minHeight: 45,
     flexDirection: "row",
@@ -243,24 +298,31 @@ const styles = StyleSheet.create({
   },
   city: {
     fontFamily: typography.heading,
-    fontSize: 18.5,
-    fontWeight: "800",
+    fontSize: 17,
+    fontWeight: "600",
     lineHeight: 24,
-    letterSpacing: -0.55,
+    letterSpacing: -0.4,
     color: surface.ink,
     flexShrink: 1,
   },
+  action: { flexDirection: "row", alignItems: "center", gap: 4 },
+  seeAll: {
+    fontFamily: typography.body,
+    fontSize: 13,
+    fontWeight: "600",
+    color: surface.ink,
+  },
   round: {
-    width: 27,
-    height: 27,
+    width: 28,
+    height: 28,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: surface.quiet,
   },
-  row: { gap: 11, paddingVertical: 4, alignItems: "stretch" },
+  row: { gap: cardGap, paddingVertical: 4, alignItems: "stretch" },
   cover: {
-    borderRadius: 18,
+    borderRadius: 10,
     overflow: "hidden",
     backgroundColor: surface.quiet,
   },
@@ -279,7 +341,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: "absolute",
-    top: 11,
+    bottom: 8,
     left: 10,
     maxWidth: "88%",
     backgroundColor: colors.white,
@@ -300,15 +362,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     letterSpacing: -0.25,
     fontWeight: "600",
-    paddingTop: 8,
-    paddingHorizontal: 2,
+    paddingTop: 7,
+    paddingHorizontal: 1,
   },
   specs: {
     flexDirection: "row",
     flexWrap: "wrap",
-    columnGap: 8,
-    paddingHorizontal: 2,
-    paddingTop: 1,
+    columnGap: 7,
+    paddingHorizontal: 1,
+    paddingTop: 2,
   },
   spec: {
     maxWidth: "100%",
@@ -318,13 +380,13 @@ const styles = StyleSheet.create({
     lineHeight: 15,
   },
   price: {
-    color: surface.secondary,
+    color: surface.ink,
     fontFamily: typography.body,
     fontSize: 13,
-    lineHeight: 18,
-    letterSpacing: -0.12,
+    fontWeight: "400",
+    lineHeight: 17,
+    letterSpacing: -0.15,
     paddingTop: 2,
-    paddingHorizontal: 2,
-    fontVariant: ["tabular-nums"],
+    paddingHorizontal: 1,
   },
 });

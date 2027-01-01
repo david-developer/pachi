@@ -37,6 +37,8 @@ import { StaffListingPhotoController } from './staff-listing-photo.controller.js
 import { StaffListingModerationController } from './staff-listing-moderation.controller.js';
 import { PublicListingController } from './public-listing.controller.js';
 import { ConversationController } from './conversation.controller.js';
+import { SavedListingStore } from '@pachi/database';
+import { SavedListingController, SavedListingPrivacyGuard } from './saved-listing.controller.js';
 import { InteractionController } from './interaction.controller.js';
 import { StaffAuthorityRiskController } from './staff-authority-risk.controller.js';
 
@@ -64,7 +66,7 @@ const verifier = config.COGNITO_ISSUER && config.COGNITO_JWKS_URI && config.COGN
 
 const staffVerifier = config.STAFF_COGNITO_ISSUER && config.STAFF_COGNITO_CLIENT_ID ? new CognitoAccessTokenVerifier({issuer:config.STAFF_COGNITO_ISSUER,getKey:createRemoteJWKSet(new URL(`${config.STAFF_COGNITO_ISSUER}/.well-known/jwks.json`)),allowedClientIds:new Set([config.STAFF_COGNITO_CLIENT_ID]),requiredScopes:new Set(['pachi/staff']),provider:'COGNITO',strictStaff:true,...(config.STAFF_API_AUDIENCE ? {audience:config.STAFF_API_AUDIENCE} : {})}) : null;
 
-@Module({ controllers: [StaffAttendanceAdjudicationController, AttendanceAppealController, StaffReviewModerationController, ReviewController, PublicProviderReviewController, PublicListingReviewController, ViewingController, ListingLifecycleController,OrganizationOwnerController, OrganizationAssignmentsController, BlockController, OrganizationController, StaffController, StaffVerificationController, StaffListingPhotoController, StaffListingModerationController, StaffAuthorityRiskController, PublicListingController, InteractionController, ConversationController, AuthController, AccountController, PhoneVerificationController, LocalSmsDevelopmentController, ProviderController, PropertyController], providers: [AttendanceAppealAuthGuard,
+@Module({ controllers: [StaffAttendanceAdjudicationController, AttendanceAppealController, StaffReviewModerationController, ReviewController, PublicProviderReviewController, PublicListingReviewController, ViewingController, ListingLifecycleController,OrganizationOwnerController, OrganizationAssignmentsController, BlockController, OrganizationController, StaffController, StaffVerificationController, StaffListingPhotoController, StaffListingModerationController, StaffAuthorityRiskController, PublicListingController, SavedListingController, InteractionController, ConversationController, AuthController, AccountController, PhoneVerificationController, LocalSmsDevelopmentController, ProviderController, PropertyController], providers: [AttendanceAppealAuthGuard,
   { provide: 'STAFF_AUTH_SERVICE', useValue: new StaffAuthService(new StaffStore(client), staffVerifier) },
   { provide: 'LISTING_LIFECYCLE_STORE', useValue: new ListingLifecycleStore(client) },
   { provide: 'VIEWING_STORE', useValue: new ViewingAttendanceStore(client, false) },
@@ -83,6 +85,8 @@ const staffVerifier = config.STAFF_COGNITO_ISSUER && config.STAFF_COGNITO_CLIENT
   { provide: 'PUBLIC_LISTING_STORE', useValue: new PublicListingStore(client) },
   { provide: 'CONVERSATION_STORE', useValue: new ConversationStore(client, false, {conversation:config.MESSAGE_CONVERSATION_LIMIT,global:config.MESSAGE_GLOBAL_LIMIT,windowSeconds:config.MESSAGE_WINDOW_SECONDS}) },
   { provide: 'BLOCK_STORE', useValue: new BlockStore(client, false) },
+  SavedListingPrivacyGuard,
+  { provide: 'SAVED_LISTING_STORE', useValue: new SavedListingStore(client) },
   { provide: 'INTERACTION_STORE', useValue: new InteractionStore(client, false) },
   { provide: ListingMediaStore, useExisting: 'LISTING_MEDIA_STORE' },
   { provide: 'LISTING_SUBMISSION_STORE', useValue: listingSubmissionStore },

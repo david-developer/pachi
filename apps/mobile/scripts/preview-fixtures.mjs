@@ -54,7 +54,7 @@ const factInventory = [
   ...testListings[index],
   property: { ...testListings[index].property, ...facts },
 }));
-const scenarios = new Set(['normal', 'land', 'legacy-land', 'expired-page', 'restart-same', 'restart-changed', 'repeat-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
+const scenarios = new Set(['amenities','plot-amenities','published-reviews','limited-reviews','normal', 'land', 'legacy-land', 'expired-page', 'restart-same', 'restart-changed', 'repeat-page', 'card-facts', 'empty', 'slow-rent', 'long-area', 'fail-once', 'page-fail-once', 'unavailable', 'slow-douala', 'broken-images', 'missing-photos', 'detail-fail-once', 'reviews-unavailable', 'no-provider', 'unverified-provider', 'long-provider']);
 
 export function searchFixture(parameters, items = testListings) {
   let matches = items.filter(item => ['purpose', 'property_type', 'furnishing', 'region'].every(key => {
@@ -107,7 +107,7 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       if (url.pathname === '/__test/status') return reply(request, response, 200, { inventory: 'SYNTHETIC TEST ONLY', read_only: true, scenario: currentScenario });
       const publicPath = url.pathname.replace(/^\/v1/, '');
       const inventory = currentScenario === 'land' ? landInventory
-        : currentScenario === 'legacy-land' ? legacyLandInventory
+        : ['legacy-land','plot-amenities'].includes(currentScenario) ? legacyLandInventory
         : currentScenario === 'card-facts' ? factInventory : testListings;
       if (publicPath === '/public/listings') {
         if (['restart-same', 'restart-changed', 'repeat-page'].includes(currentScenario)) {
@@ -144,6 +144,13 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
       if (match) {
         const listing = inventory.find(item => item.id === match[1]);
         if (!listing || currentScenario === 'empty') return reply(request, response, 404, { code: 'LISTING_UNAVAILABLE' });
+        if (match[2] === '/reviews' && ['published-reviews','limited-reviews'].includes(currentScenario)) {
+          const limited=currentScenario==='limited-reviews';
+          const review=n=>({id:'00000000-0000-4000-8000-00000000000'+n,direction:'SEEKER_TO_PROVIDER',rating:n===2?3:5,text:null,criteria:{},date:'2026-10-0'+n,author_display_name:n===2?'TEST · Visiteur du quartier de la nouvelle bibliothèque municipale':'TEST · Seeker '+n,author_role:'SEEKER',event_label:'VALIDATED_COMPLETED_VIEWING',provider_identity_verified:true});
+          const cursor=url.searchParams.get('cursor');
+          if(cursor && cursor!==review(2).id)return reply(request,response,400,{});
+          return reply(request,response,200,{items:(limited?[2,1]:cursor?[1]:[3,2]).map(review),next_cursor:limited||cursor?null:review(2).id,reputation:limited?{count:2,average:null}:{count:3,average:13/3}});
+        }
         if (match[2] === '/reviews') return reply(request, response, currentScenario === 'reviews-unavailable' ? 503 : 200, currentScenario === 'reviews-unavailable' ? { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' } : { items: [], next_cursor: null, reputation: { count: 0, average: null } });
         if (match[2] === '') {
           if (currentScenario === 'detail-fail-once' && failures++ === 0) return reply(request, response, 503, { code: 'SYNTHETIC_INTERNAL_ERROR_DO_NOT_RENDER' });
@@ -151,7 +158,15 @@ export async function startPreview({ port = 8085, fixturePort = 8086, directory 
             provider: { display_name: currentScenario === 'long-provider' ? 'TEST · Prestataire immobilier du Littoral et du Sud-Ouest avec un nom public particulièrement long à Buea' : 'Fako Living', identity_verified: currentScenario !== 'unverified-provider', authority_declared: currentScenario !== 'unverified-provider', phone_number: privateAddressCanary, verification_case_id: privateAddressCanary },
             last_confirmed_at: '2026-10-25T12:00:00Z',
           };
-          return reply(request, response, 200, { ...listing, ...provider, ...(currentScenario === 'missing-photos' ? { media: [] } : {}), location: { ...listing.location, private_address: privateAddressCanary } });
+          const declared = [
+            { id: 'WATER_CONNECTION', state: 'PRESENT' }, { id: 'ELECTRICITY_CONNECTION', state: 'PRESENT' },
+            { id: 'FENCED', state: 'ABSENT' }, { id: 'PARKING', state: 'ABSENT' },
+            { id: 'BACKUP_POWER', state: 'PRESENT' }, { id: 'AIR_CONDITIONING', state: 'PRESENT' },
+          ];
+          const property = ['amenities','plot-amenities'].includes(currentScenario)
+            ? { ...listing.property, amenities: listing.property.property_type === 'LAND' ? declared.slice(0,3) : declared }
+            : listing.property;
+          return reply(request, response, 200, { ...listing, ...provider, property, ...(currentScenario==="limited-reviews"?{available_from:null,property:{...listing.property,furnishing:null}}:{}), ...(currentScenario === 'missing-photos' ? { media: [] } : {}), location: { ...listing.location, private_address: privateAddressCanary } });
         }
         const media = match[2].match(/^\/media\/([^/]+)\/variants\/(320|640|1280|1920)$/);
         const variant = media && listing.media.find(item => item.id === media[1] && item.widths.includes(Number(media[2])));

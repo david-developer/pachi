@@ -24,17 +24,22 @@ import { useReducedMotion } from "../../useReducedMotion";
 import { PurposeRow, surface } from "./HomeControls";
 
 export function SearchSheet({
+  mode,
   initial,
   cities,
   onClose,
   onApply,
 }: {
+  mode: "search" | "city" | "filters";
   initial: Query;
   cities: string[];
   onClose: () => void;
   onApply: (query: Query) => void;
 }) {
   const { t, locale } = useLocale();
+  const heading = t(
+    mode === "filters" ? "filters" : mode === "city" ? "city" : "homeSearch",
+  );
   const reduced = useReducedMotion();
   // A fresh sheet owns its draft. Back, Escape and Close unmount it without applying.
   const [draft, setDraft] = useState(initial);
@@ -57,10 +62,92 @@ export function SearchSheet({
         : draft.purpose === "SALE"
           ? "totalBudget"
           : "budget";
+  const purposeField = (
+    <>
+      {" "}
+      <View>
+        <Text style={styles.label}>{t("purpose")}</Text>
+        <View style={styles.choices}>
+          <PurposeRow
+            purpose={draft.purpose ?? ""}
+            onSelect={(v) => change("purpose", v)}
+          />
+        </View>
+      </View>
+    </>
+  );
+  const cityField = (
+    <>
+      {" "}
+      <View>
+        <Field
+          leadingIcon="pin"
+          appearance={styles}
+          label={t("city")}
+          testID="city-input"
+          value={draft.city ?? ""}
+          placeholder={t("enterCity")}
+          onChangeText={(v) => change("city", v)}
+          error={errors.city ? t(errors.city) : undefined}
+        />
+        {cities.length > 0 && (
+          <View style={styles.suggestions}>
+            {cities.slice(0, 3).map((city) => (
+              <Pressable
+                key={city}
+                accessibilityRole="button"
+                accessibilityLabel={city}
+                onPress={() => change("city", city)}
+                style={styles.suggestion}
+              >
+                <Text style={styles.pill}>{city}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </View>
+    </>
+  );
+  const filters = (
+    <>
+      {" "}
+      <Choice
+        appearance={styles}
+        label={t("propertyType")}
+        value={draft.property_type ?? ""}
+        options={[
+          { value: "", label: t("anyType") },
+          ...["HOUSE", "APARTMENT", "ROOM", "LAND", "COMMERCIAL"].map(
+            (value) => ({ value, label: propertyLabel(value, locale) }),
+          ),
+        ]}
+        onChange={(v) => change("property_type", v)}
+      />
+      <Field
+        appearance={styles}
+        label={t(budget)}
+        numeric
+        value={draft.max_price ?? ""}
+        placeholder={t("anyBudget")}
+        onChangeText={(v) => change("max_price", v)}
+        error={errors.max_price ? t(errors.max_price) : undefined}
+      />
+      {draft.property_type === "LAND" && (
+        <Field
+          appearance={styles}
+          decimal
+          label={t("minSize")}
+          value={draft.min_size_sqm ?? ""}
+          onChangeText={(value) => change("min_size_sqm", value)}
+          error={errors.min_size_sqm ? t(errors.min_size_sqm) : undefined}
+        />
+      )}
+    </>
+  );
   return (
     <Modal
       transparent
-      accessibilityLabel={t("homeSearch")}
+      accessibilityLabel={heading}
       animationType={reduced ? "none" : "slide"}
       onRequestClose={onClose}
     >
@@ -85,80 +172,18 @@ export function SearchSheet({
               </View>
             </Pressable>
             <Text accessibilityRole="header" style={styles.title}>
-              {t("homeSearch")}
+              {heading}
             </Text>
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.body}
           >
-            <View>
-              <Text style={styles.label}>{t("purpose")}</Text>
-              <View style={styles.choices}>
-                <PurposeRow
-                  purpose={draft.purpose ?? ""}
-                  onSelect={(v) => change("purpose", v)}
-                />
-              </View>
-            </View>
-            <View>
-              <Field
-                leadingIcon="pin"
-                appearance={styles}
-                label={t("city")}
-                testID="city-input"
-                value={draft.city ?? ""}
-                placeholder={t("enterCity")}
-                onChangeText={(v) => change("city", v)}
-                error={errors.city ? t(errors.city) : undefined}
-              />
-              {cities.length > 0 && (
-                <View style={styles.suggestions}>
-                  {cities.slice(0, 3).map((city) => (
-                    <Pressable
-                      key={city}
-                      accessibilityRole="button"
-                      accessibilityLabel={city}
-                      onPress={() => change("city", city)}
-                      style={styles.suggestion}
-                    >
-                      <Text style={styles.pill}>{city}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-            </View>
-            <Choice
-              appearance={styles}
-              label={t("propertyType")}
-              value={draft.property_type ?? ""}
-              options={[
-                { value: "", label: t("anyType") },
-                ...["HOUSE", "APARTMENT", "ROOM", "LAND", "COMMERCIAL"].map(
-                  (value) => ({ value, label: propertyLabel(value, locale) }),
-                ),
-              ]}
-              onChange={(v) => change("property_type", v)}
-            />
-            <Field
-              appearance={styles}
-              label={t(budget)}
-              numeric
-              value={draft.max_price ?? ""}
-              placeholder={t("anyBudget")}
-              onChangeText={(v) => change("max_price", v)}
-              error={errors.max_price ? t(errors.max_price) : undefined}
-            />
-            {draft.property_type === "LAND" && (
-              <Field
-                appearance={styles}
-                decimal
-                label={t("minSize")}
-                value={draft.min_size_sqm ?? ""}
-                onChangeText={(value) => change("min_size_sqm", value)}
-                error={errors.min_size_sqm ? t(errors.min_size_sqm) : undefined}
-              />
-            )}
+            {mode === "filters" && filters}
+            {mode === "city" && cityField}
+            {purposeField}
+            {mode !== "city" && cityField}
+            {mode !== "filters" && filters}
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
@@ -191,7 +216,7 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     justifyContent: "flex-end",
-    backgroundColor: "rgba(19,24,19,0.32)",
+    backgroundColor: "rgba(0,0,0,0.32)",
   },
   sheet: {
     backgroundColor: colors.white,
@@ -294,9 +319,9 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   submit: {
-    backgroundColor: colors.forest,
+    backgroundColor: surface.ink,
     flexDirection: "row",
-    borderRadius: 13,
+    borderRadius: 26,
     gap: 8,
     paddingHorizontal: 18,
     paddingVertical: 12,

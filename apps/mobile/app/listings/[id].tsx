@@ -1,3 +1,12 @@
+import {
+  Line,
+  Metrics,
+  Locality,
+  Control,
+  Reviews,
+  s as design,
+} from "../../src/components/DetailParts";
+import { Heart, SavedNotice } from "../../src/Saved";
 import type {
   PublicListing,
   ReviewPublishedListResponse,
@@ -15,22 +24,20 @@ import {
 import { useMarketplace } from "../../src/api";
 import { Gallery } from "../../src/components/Gallery";
 import { DiscoveryHeader } from "../../src/components/DiscoveryParts";
-import { ListingInquiryCard } from "../../src/components/ListingInquiryCard";
+import { ListingShare } from "../../src/components/ListingShare";
+import {
+  InquiryDock,
+  ListingInquiryCard,
+} from "../../src/components/ListingInquiryCard";
 import { webListingUrl } from "../../src/contact-handoff";
 import { MarketplaceError } from "../../src/data/marketplace";
 import { detailCopy } from "../../src/detail-copy";
 import { offeringFacts, type DetailFact } from "../../src/detail-presentation";
-import {
-  furnishingLabel,
-  locationLabel,
-  marketLabel,
-  propertyLabel,
-  purposeLabel,
-} from "../../src/format";
+import { locationLabel, propertyLabel, purposeLabel } from "../../src/format";
 import { useLocale } from "../../src/locale";
 import { inquiryCardCopy } from "../../src/inquiry-card-copy";
 import { safeReturnTo } from "../../src/navigation";
-import { Button, Icon, Notice, Screen, colors, surface } from "../../src/ui";
+import { Button, Notice, Screen, colors, surface } from "../../src/ui";
 
 type LoadState = "loading" | "ready" | "missing" | "error";
 function Facts({ facts }: { facts: DetailFact[] }) {
@@ -50,48 +57,23 @@ function Facts({ facts }: { facts: DetailFact[] }) {
 
 function PriceCard({
   listing,
-  currentId,
-}: {
-  listing: PublicListing;
-  currentId: string;
-}) {
-  const { locale } = useLocale();
-  const { webOrigin, isTestPreview } = useMarketplace();
-  const copy = inquiryCardCopy(locale);
-  const [failed, setFailed] = useState(false);
-  const url =
-    listing.id === currentId ? webListingUrl(webOrigin, listing.id) : null;
-  const openContact = url
-    ? () => {
-        setFailed(false);
-        void Linking.openURL(url).catch(() => setFailed(true));
-      }
-    : undefined;
+  ...props
+}: React.ComponentProps<typeof ListingInquiryCard>) {
   return (
-    <View>
-      <ListingInquiryCard
-        listing={listing}
-        provider={
-          listing.provider
-            ? {
-                displayName: listing.provider.display_name,
-                identityVerified: listing.provider.identity_verified,
-                authorityDeclared: listing.provider.authority_declared,
-                lastConfirmedAt: listing.last_confirmed_at ?? null,
-              }
-            : null
-        }
-        onViewing={openContact}
-        onMessage={openContact}
-        contactNote={url ? copy.webHandoff : copy.contactUnavailable}
-        samplePreview={isTestPreview}
-      />
-      {failed && (
-        <Text accessibilityRole="alert" style={styles.note}>
-          {copy.contactError}
-        </Text>
-      )}
-    </View>
+    <ListingInquiryCard
+      listing={listing}
+      {...props}
+      provider={
+        listing.provider
+          ? {
+              displayName: listing.provider.display_name,
+              identityVerified: listing.provider.identity_verified,
+              authorityDeclared: listing.provider.authority_declared,
+              lastConfirmedAt: listing.last_confirmed_at ?? null,
+            }
+          : null
+      }
+    />
   );
 }
 
@@ -102,8 +84,8 @@ export default function ListingDetail() {
   }>();
   const id = typeof params.id === "string" ? params.id : "";
   const router = useRouter();
-  const { client } = useMarketplace();
-  const { locale, money, date, t } = useLocale();
+  const { client, webOrigin, isTestPreview } = useMarketplace();
+  const { locale, money, t } = useLocale();
   const copy = detailCopy(locale);
   const { width } = useWindowDimensions();
   const wide = width >= 900;
@@ -173,9 +155,158 @@ export default function ListingDetail() {
   const isLand = listing?.property.property_type === "LAND";
   const terms = listing ? offeringFacts(listing, locale, money) : [];
 
+  const phone = width < 768;
+  const immersive = phone && state === "ready" && listing?.id === id;
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const failed = failedId === id;
+  const url =
+    state === "ready" && listing?.id === id
+      ? webListingUrl(webOrigin, id)
+      : null;
+  const openContact = url
+    ? (intent: "viewing" | "message") => () => {
+        setFailedId(null);
+        void Linking.openURL(url + "#" + intent).catch(() => setFailedId(id));
+      }
+    : undefined;
+  const inquiry = inquiryCardCopy(locale);
+  const contact = {
+    onViewing: openContact?.("viewing"),
+    onMessage: openContact?.("message"),
+    contactNote: url ? inquiry.webHandoff : inquiry.contactUnavailable,
+  };
+
+  const metrics = listing && <Metrics listing={listing} />;
+  const [policy, setPolicy] = useState(false);
+  const fr = locale === "fr";
+  const reviewSection = (
+    <View
+      testID="review-section"
+      style={[design.section, { marginTop: 22, paddingRight: 6 }]}
+    >
+      <Text accessibilityRole="header" style={styles.heading}>
+        {fr ? "Avis sur le prestataire" : "Provider reviews"}
+      </Text>
+      {reviewState === "loading" && (
+        <Text accessibilityLiveRegion="polite" style={styles.note}>
+          {copy.reputationLoading}
+        </Text>
+      )}
+      {reviewState === "error" && (
+        <View style={styles.reputationError}>
+          <Text style={styles.note}>{copy.reputationUnavailable}</Text>
+          <Button
+            label={copy.retry}
+            variant="secondary"
+            onPress={() => setReviewRetry((value) => value + 1)}
+          />
+        </View>
+      )}
+      {reviews && (
+        <View testID="published-reviews" style={styles.reputationCard}>
+          {reviews.reputation.count === 0 && (
+            <Text style={styles.reviewCount}>{copy.noReviews}</Text>
+          )}
+          <Text style={styles.reviewCount}>
+            {reviews.reputation.count.toLocaleString(locale)}{" "}
+            {reviews.reputation.count === 1
+              ? copy.reputationReview
+              : copy.reputationReviews}
+          </Text>
+          {reviews.reputation.count >= 3 &&
+          reviews.reputation.average !== null ? (
+            <Text
+              accessibilityLabel={`${copy.reputationAverage}: ${reviews.reputation.average.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 5`}
+              style={styles.rating}
+            >
+              {reviews.reputation.average.toLocaleString(locale, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{" "}
+              <Text style={styles.ratingScale}>/ 5</Text>
+            </Text>
+          ) : (
+            <Text style={styles.note}>{copy.reputationThreshold}</Text>
+          )}
+          <Reviews key={id} page={reviews} id={id} />
+        </View>
+      )}
+      <Control
+        expanded={policy}
+        text={fr ? "Comment fonctionnent les avis ?" : "How reviews work"}
+        onPress={() => setPolicy(!policy)}
+      />
+      {policy && (
+        <Text style={styles.note}>
+          {copy.eligible} {copy.reputationNote}
+        </Text>
+      )}
+    </View>
+  );
+  const sections = listing && (
+    <View style={{ gap: 20, marginTop: 18, paddingRight: phone ? 6 : 0 }}>
+      <View testID="commercial-terms" style={styles.section}>
+        <View style={design.row}>
+          <Line name="fees" />
+          <Text
+            accessibilityRole="header"
+            style={[styles.heading, { flexShrink: 1 }]}
+          >
+            {listing.purpose === "RENT"
+              ? copy.rentalTerms
+              : listing.purpose === "SHORT_LET"
+                ? copy.stayTerms
+                : isLand
+                  ? copy.land
+                  : copy.terms}
+          </Text>
+        </View>
+        {listing.purpose === "SALE" && listing.price.negotiable ? (
+          <Text style={styles.note}>
+            {fr
+              ? "Confirmez le montant final avant tout engagement."
+              : "Confirm the final amount before making a commitment."}
+          </Text>
+        ) : (
+          <Facts facts={terms} />
+        )}
+        {isLand && listing.purpose === "SALE" && (
+          <Text style={styles.note}>{copy.landNote}</Text>
+        )}
+        {terms.some((fact) => fact.value === null) && (
+          <Text style={styles.note}>{copy.unspecified}</Text>
+        )}
+        {listing.purpose === "SHORT_LET" && (
+          <Text style={styles.note}>{copy.stayNote}</Text>
+        )}
+      </View>
+      <View style={styles.section}>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {copy.about}
+        </Text>
+        <Text style={styles.description}>{listing.description}</Text>
+      </View>
+      <Locality listing={listing} />
+    </View>
+  );
   return (
-    <Screen contentStyle={styles.page}>
-      <DiscoveryHeader back onBack={goBack} />
+    <Screen
+      footer={immersive ? <InquiryDock {...contact} failed={failed} /> : null}
+      contentStyle={[styles.page, immersive && { paddingTop: 0 }]}
+    >
+      <DiscoveryHeader
+        back
+        onBack={goBack}
+        floating={immersive}
+        action={
+          state === "ready" && listing?.id === id ? (
+            <>
+              {phone && <ListingShare key={id} id={id} />}
+              <Heart id={listing.id} title={listing.title} />
+            </>
+          ) : null
+        }
+      />
       {state === "loading" && (
         <View accessibilityLiveRegion="polite" style={styles.loading}>
           <View style={styles.loadingPhoto} />
@@ -200,13 +331,13 @@ export default function ListingDetail() {
           kind="error"
         />
       )}
-      {state === "ready" && listing && (
-        <View style={styles.article}>
+      {state === "ready" && listing?.id === id && (
+        <View testID="listing-article" style={styles.article}>
           <Gallery key={listing.id} listing={listing} />
           <View style={styles.titleBlock}>
             <Text style={styles.eyebrow}>
-              {purposeLabel(listing.purpose, locale)} ·{" "}
-              {propertyLabel(listing.property.property_type, locale)}
+              {propertyLabel(listing.property.property_type, locale)} ·{" "}
+              {purposeLabel(listing.purpose, locale)}
             </Text>
             <Text
               accessibilityRole="header"
@@ -214,193 +345,58 @@ export default function ListingDetail() {
             >
               {listing.title}
             </Text>
-            <Text style={styles.location}>{locationLabel(listing)}</Text>
+            <View style={[design.row, { gap: 5 }]}>
+              <Line name="pin" size={16} />
+              <Text style={[styles.location, { flexShrink: 1 }]}>
+                {locationLabel(listing)} ·{" "}
+                {listing.location.region === "Southwest"
+                  ? t("southwest")
+                  : listing.location.region}
+              </Text>
+            </View>
+            <SavedNotice />
           </View>
           <View style={[styles.layout, wide && styles.wideLayout]}>
             <View style={[styles.main, wide && styles.wideMain]}>
-              {(listing.property.size_sqm !== null ||
-                (!isLand &&
-                  (listing.property.bedrooms !== null ||
-                    listing.property.bathrooms !== null))) && (
-                <View style={styles.metrics}>
-                  {!isLand && listing.property.bedrooms !== null && (
-                    <View style={styles.metric}>
-                      <Text style={styles.metricValue}>
-                        {listing.property.bedrooms}
-                      </Text>
-                      <Text style={styles.metricLabel}>{copy.beds}</Text>
-                    </View>
-                  )}
-                  {!isLand && listing.property.bathrooms !== null && (
-                    <View style={styles.metric}>
-                      <Text style={styles.metricValue}>
-                        {listing.property.bathrooms}
-                      </Text>
-                      <Text style={styles.metricLabel}>{copy.baths}</Text>
-                    </View>
-                  )}
-                  {listing.property.size_sqm !== null && (
-                    <View style={styles.metric}>
-                      <Text style={styles.metricValue}>
-                        {Number(listing.property.size_sqm).toLocaleString(
-                          locale,
-                        )}{" "}
-                        <Text style={styles.squareMetres}>m²</Text>
-                      </Text>
-                      <Text style={styles.metricLabel}>
-                        {isLand ? copy.plotArea : copy.area}
-                      </Text>
-                    </View>
-                  )}
-                </View>
+              {wide && metrics}
+
+              {wide ? (
+                <>
+                  {sections}
+                  {reviewSection}
+                </>
+              ) : (
+                <PriceCard
+                  key={id}
+                  listing={listing}
+                  {...contact}
+                  samplePreview={isTestPreview}
+                  body={phone ? sections : null}
+                  reviews={phone ? reviewSection : null}
+                >
+                  {metrics}
+                </PriceCard>
               )}
-              {!wide && (
-                <PriceCard key={listing.id} listing={listing} currentId={id} />
+              {!wide && !phone && (
+                <>
+                  {sections}
+                  {reviewSection}
+                </>
               )}
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {copy.about}
+              {!phone && failed && (
+                <Text accessibilityRole="alert" style={styles.note}>
+                  {inquiry.contactError}
                 </Text>
-                <Text style={styles.description}>{listing.description}</Text>
-              </View>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {copy.property}
-                </Text>
-                <Facts
-                  facts={[
-                    {
-                      label: copy.type,
-                      value: propertyLabel(
-                        listing.property.property_type,
-                        locale,
-                      ),
-                    },
-                    {
-                      label: copy.furnishing,
-                      value:
-                        !isLand && listing.property.furnishing
-                          ? furnishingLabel(listing.property.furnishing, locale)
-                          : null,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {listing.purpose === "RENT"
-                    ? copy.rentalTerms
-                    : listing.purpose === "SHORT_LET"
-                      ? copy.stayTerms
-                      : copy.terms}
-                </Text>
-                <Facts facts={terms} />
-                {terms.some((fact) => fact.value === null) && (
-                  <Text style={styles.note}>{copy.unspecified}</Text>
-                )}
-                {listing.purpose === "SHORT_LET" && (
-                  <Text style={styles.note}>{copy.stayNote}</Text>
-                )}
-              </View>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {copy.availability}
-                </Text>
-                <Facts
-                  facts={[
-                    {
-                      label: copy.status,
-                      value: marketLabel(listing.market_status, locale),
-                    },
-                    {
-                      label: copy.availableFrom,
-                      value: listing.available_from
-                        ? date(listing.available_from)
-                        : copy.timing,
-                    },
-                  ]}
-                />
-              </View>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {copy.location}
-                </Text>
-                <View style={styles.locationCard}>
-                  <View style={styles.locationMark} accessible={false}>
-                    <Icon name="pin" size={25} />
-                  </View>
-                  <View style={styles.locationCopy}>
-                    {listing.location.neighborhood && (
-                      <Text style={styles.neighborhood}>
-                        {listing.location.neighborhood}
-                      </Text>
-                    )}
-                    <Text style={styles.body}>
-                      {[
-                        listing.location.city,
-                        listing.location.region === "Southwest"
-                          ? t("southwest")
-                          : listing.location.region,
-                      ].join(" · ")}
-                    </Text>
-                    <Text style={styles.note}>{copy.locationNote}</Text>
-                  </View>
-                </View>
-              </View>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.heading}>
-                  {copy.reputation}
-                </Text>
-                {reviewState === "loading" && (
-                  <Text accessibilityLiveRegion="polite" style={styles.note}>
-                    {copy.reputationLoading}
-                  </Text>
-                )}
-                {reviewState === "error" && (
-                  <View style={styles.reputationError}>
-                    <Text style={styles.note}>
-                      {copy.reputationUnavailable}
-                    </Text>
-                    <Button
-                      label={copy.retry}
-                      variant="secondary"
-                      onPress={() => setReviewRetry((value) => value + 1)}
-                    />
-                  </View>
-                )}
-                {reviews && (
-                  <View style={styles.reputationCard}>
-                    <Text style={styles.reviewCount}>
-                      {reviews.reputation.count.toLocaleString(locale)}{" "}
-                      {reviews.reputation.count === 1
-                        ? copy.reputationReview
-                        : copy.reputationReviews}
-                    </Text>
-                    {reviews.reputation.count >= 3 &&
-                    reviews.reputation.average !== null ? (
-                      <Text
-                        accessibilityLabel={`${copy.reputationAverage}: ${reviews.reputation.average.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / 5`}
-                        style={styles.rating}
-                      >
-                        {reviews.reputation.average.toLocaleString(locale, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{" "}
-                        <Text style={styles.ratingScale}>/ 5</Text>
-                      </Text>
-                    ) : (
-                      <Text style={styles.note}>
-                        {copy.reputationThreshold}
-                      </Text>
-                    )}
-                    <Text style={styles.note}>{copy.reputationNote}</Text>
-                  </View>
-                )}
-              </View>
+              )}
             </View>
             {wide && (
               <View style={styles.sidebar}>
-                <PriceCard key={listing.id} listing={listing} currentId={id} />
+                <PriceCard
+                  key={listing.id}
+                  listing={listing}
+                  {...contact}
+                  samplePreview={isTestPreview}
+                />
                 <View style={styles.browsingNote}>
                   <Text style={styles.browsingHeading}>{copy.browsing}</Text>
                   <Text style={styles.note}>{copy.browsingNote}</Text>
@@ -416,7 +412,7 @@ export default function ListingDetail() {
 
 const styles = StyleSheet.create({
   page: { gap: 12 },
-  article: { gap: 16, paddingBottom: 32 },
+  article: { gap: 12, paddingBottom: 32 },
   loading: { gap: 24, alignItems: "center", paddingBottom: 100 },
   loadingPhoto: {
     width: "100%",
@@ -435,10 +431,10 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: "Manrope",
-    fontSize: 23,
+    fontSize: 21,
     lineHeight: 30,
     fontWeight: "700",
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
     color: surface.ink,
   },
   wideTitle: { fontSize: 32, lineHeight: 40 },
@@ -453,29 +449,11 @@ const styles = StyleSheet.create({
   main: { gap: 20 },
   wideMain: { flex: 1, flexShrink: 1, minWidth: 0 },
   sidebar: { width: 320, gap: 24 },
-  metrics: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 16,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: surface.divider,
-    paddingVertical: 12,
-  },
-  metric: { minWidth: 68, maxWidth: "100%", gap: 2 },
-  metricValue: {
-    fontFamily: "Manrope",
-    fontSize: 19,
-    color: surface.ink,
-    fontWeight: "600",
-  },
-  metricLabel: { fontFamily: "DMSans", fontSize: 13, color: surface.secondary },
-  squareMetres: { fontSize: 15 },
-  section: { gap: 12 },
+  section: { gap: 8 },
   heading: {
     fontFamily: "Manrope",
-    fontSize: 19,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 23,
     fontWeight: "600",
     letterSpacing: -0.4,
     color: surface.ink,
@@ -500,7 +478,7 @@ const styles = StyleSheet.create({
     gap: 20,
     borderBottomWidth: 1,
     borderColor: surface.divider,
-    paddingVertical: 13,
+    paddingVertical: 5,
   },
   factLabel: {
     flex: 1,
@@ -524,35 +502,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: surface.secondary,
   },
-  locationCard: {
-    flexDirection: "row",
-    gap: 18,
-    borderRadius: 18,
-    backgroundColor: surface.quiet,
-    padding: 22,
-  },
-  locationMark: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  locationCopy: { flex: 1, gap: 8 },
-  neighborhood: {
-    fontFamily: "Manrope",
-    fontSize: 18,
-    fontWeight: "600",
-    lineHeight: 25,
-    color: surface.ink,
-  },
-  reputationCard: {
-    gap: 13,
-    backgroundColor: surface.quiet,
-    borderRadius: 18,
-    padding: 22,
-  },
+  reputationCard: { gap: 8 },
   reviewCount: {
     fontFamily: "DMSans",
     fontSize: 14,
@@ -562,7 +512,7 @@ const styles = StyleSheet.create({
   },
   rating: {
     fontFamily: "Manrope",
-    fontSize: 35,
+    fontSize: 24,
     fontWeight: "600",
     color: surface.ink,
   },

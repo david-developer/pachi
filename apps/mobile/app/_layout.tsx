@@ -1,3 +1,4 @@
+import { SavedProvider } from "../src/Saved";
 import { Stack, usePathname } from "expo-router";
 import { useFonts } from "expo-font";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -16,16 +17,26 @@ function AppStack() {
   const reducedMotion = useReducedMotion();
   const { width } = useWindowDimensions();
   const pathname = usePathname();
-  const phoneHome = width < 768 && pathname === "/";
+  const compactPreview =
+    width < 768 && (pathname === "/" || /^\/listings\/[^/]+$/.test(pathname));
   const { isTestPreview } = useMarketplace();
   const { t } = useLocale();
   return (
     <View style={styles.root}>
-      <SafeAreaView
-        edges={["top"]}
-        style={[styles.top, phoneHome && styles.homeTop]}
-      >
-        {isTestPreview && !phoneHome && (
+      <SafeAreaView edges={["top"]} style={styles.top}>
+        {isTestPreview && compactPreview && (
+          <Text
+            style={{
+              color: "#5e605c",
+              fontSize: 10,
+              textAlign: "center",
+              fontFamily: "DMSans",
+            }}
+          >
+            {t("sampleListings")}
+          </Text>
+        )}
+        {isTestPreview && !compactPreview && (
           <View style={styles.banner}>
             <Text style={styles.testTitle}>{t("testLabel")}</Text>
             <Text style={styles.testText}>{t("testDescription")}</Text>
@@ -61,7 +72,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <LocaleProvider>
         <MarketplaceProvider>
-          <AppStack />
+          <SavedProvider>
+            <AppStack />
+          </SavedProvider>
         </MarketplaceProvider>
       </LocaleProvider>
     </SafeAreaProvider>
@@ -69,7 +82,6 @@ export default function RootLayout() {
 }
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.white },
-  homeTop: { backgroundColor: "#ECECE9" },
   top: { backgroundColor: colors.white },
   loader: {
     flex: 1,

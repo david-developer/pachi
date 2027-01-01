@@ -1,3 +1,57 @@
+## Provider-scoped revisions and moderation retry · isolated source qualification
+
+- Local main 071f9267f24596a1ca3e47693fd80440ab1773a5 tree 05770331f49d5839d87c8f3f6e84547e2819be09 plus uncommitted binding candidate 3ea72cadb4c1c34d9e373a179aac1f5f9bbccda5023b10c6154b8887fac495b4 and this isolated delta. No candidate CI.
+- Property corrections retain the all-listing DRAFT gate and bind auto-revision to the locked eligible relationship and acting provider. The other provider saves their own draft before resubmission. The moderation UI keeps an ambiguous decision in memory for explicit identical retry. A new review requires fresh acknowledgement. Upstream transport failures now return 503.
+- Verified locally with database query doubles, binding and CSRF units, scoped lint/types, admin webpack and two Chromium scenarios on synthetic routes. The first browser attempts exposed ambiguous test selectors and retained form text. The final run verified cleared reason fields, lost response, exact retry, discard, failed refresh, denial and expiry. Loopback admin stopped. No environment file loaded or modified, no existing service touched.
+- No database, migration, container, real account or live BFF test in this pass. Next gate is independent review and separate authorization for clean and populated disposable TEST qualification through 0041, two-provider scope, HTTP replay and localhost Saved CSRF. Keep national 0039 separate. No integration or release approval.
+
+## Submitted amenities · isolated source review
+
+- Local main 071f9267f24596a1ca3e47693fd80440ab1773a5, tree 05770331f49d5839d87c8f3f6e84547e2819be09 plus the unstaged amenities stack c1728054a7758f6db8605dfd124b06fecb2fbe0c9dd6c8ee6c73d20d84119465 and staff review changes. No candidate CI. Historical main CI does not qualify these changes.
+- Previous separate populated test preserved legacy approvals but the queue omitted amenities and the numeric loopback BFF write returned 403. This source candidate captures submitted property facts, binds acknowledgement to the staff session and submitted material, and gives returned drafts a new revision after a property edit. Historical NULL requires a new submission before approval.
+- Draft migration 0041 at 1792540800003 follows Saved 0039 and amenities 0040. If national 0039 lands first, rebase unpublished Saved, amenities and submitted amenities to 0040/0041/0042 at 1792540800002/3/4 respectively. Recheck destination history, tags and timestamps. Never rewrite applied migrations.
+- Controlled admin browser, binding unit and offline NextRequest CSRF evidence in .local-dev/g3-binding-071f926. No environment file edits. Synthetic loopback admin server stopped. No database, migration execution, real staff or emulator. Next obtain separate authorization for clean and populated replay, staff and provider HTTP correction/publication, same-key concurrency and the consistent localhost BFF journey. See receipt.md for scope and remaining gates.
+
+## Property amenities · isolated source review only
+
+- Local main 071f9267f24596a1ca3e47693fd80440ab1773a5 tree 05770331f49d5839d87c8f3f6e84547e2819be09 plus unstaged annotated listing candidate 1010e36f8741935bc18ce665444641a9cdd68692930c292a7d97e1c21b2585b7 and amenities delta. Historical Checks 52838363406 pertains to main only. No candidate CI or integration.
+- Controlled, bilingual provider declarations in create, versioned draft edit, search and detail. Omission on edit preserves, [] clears, undeclared is unknown. No verification claim or change to publication readiness, staff permissions, review privacy or account policy.
+- Migration source only. This stack has Saved 0039 at 1792454400002 and amenities 0040 at 1792540800002. National separately uses 0039 at 1792540800001. If national lands first, rebase unpublished Saved as 0040 at 1792540800002 and amenities as 0041 at 1792540800003, updating filenames, tags, journal indices and timestamps after checking the destination tail. Never rewrite applied migrations. Recheck the material snapshot function against the integration base.
+- Isolated proof in .local-dev/g3-amenities-071f926/receipt.md and matrix.md. 30 unit checks with synthetic doubles, 2 Next provider and 22 Expo web checks, scoped lint and types, contract check and all Expo exports passed. Environment in the evidence folder's env.sh and web-run.py only. No project environment edits. Task loopback fixtures stopped. No database, migration runner or container used.
+- Next require independent source review and separately authorized disposable PostGIS replay and populated upgrade, real provider to moderation to public API roundtrip, and device and assistive technology acceptance. Previous release gates remain open.
+
+## Annotated listing · isolated review
+
+- Isolated local main 071f9267f24596a1ca3e47693fd80440ab1773a5 tree 05770331f49d5839d87c8f3f6e84547e2819be09. CI 52838363406 reported for main only. Unstaged changes over the previous fidelity candidate. No dependency, environment or migration delta. No combined national migration.
+- All five private annotations viewed, approved concept rendered offline. See .local-dev/g3-annotated-071f926/matrix.md and receipt.md. Phone gallery counter, icon metrics, terms, provider ratings and pagination, furnishing, locality search, provider action, availability and safety. No public prose, topics, amenity catalog or booking policy in the listing projection.
+- Expo web synthetic 61 distinct passing cases across scoped runs, 24/24 last export. Controlled Saved and review state journeys passed. Mobile unit 38, types, lint and Android/iOS/web exports passed. Loopback fixtures closed. No database or owner device use.
+- Next independent visual and source review. Public review scope, real auth, contact completion, native sharing, device and assistive technology, Saved offline/retention and previous integration gates remain open.
+
+## Phone listing fidelity · isolated review
+
+- Isolated local main 071f9267f24596a1ca3e47693fd80440ab1773a5, tree 05770331f49d5839d87c8f3f6e84547e2819be09. CI 52838363406 green per handoff for main only. No candidate CI. Unstaged delta over the isolated immersive candidate below. Owner checkout and other candidates untouched.
+- Phone detail now reserves space for the protected web action dock, includes a guarded Share overlay, and groups terms, public facts, provider and review states. No new migration, dependency or environment file changes. EXPO_PUBLIC_CANONICAL_WEB_ORIGIN remains unset pending public release verification. No national 0039 integration.
+- Evidence in .local-dev/g3-fidelity-071f926/receipt.md and tests.tsv. Mobile units 38 passed. Expo web synthetic Chromium 42/42 on the last export, 62 distinct passing cases across runs. Earlier heading, bounds and enlarged dock failures retained. Additional controlled review and Saved tests passed. Mobile lint, types and Android/iOS/web exports passed. Task-owned loopback previews closed. No DB or live sign-in.
+- Next compare against original private concept pixels and seek owner review. Native safe areas, sharing, assistive technology, real authentication and inquiry completion unverified. Earlier receipt and offline policy gates remain open.
+
+## Immersive listing · isolated integration review
+
+- Main 071f9267f24596a1ca3e47693fd80440ab1773a5, tree 05770331f49d5839d87c8f3f6e84547e2819be09. Base CI 52838363406 reported green. Local uncommitted work only. Prior direct Saved candidate plus reconciled gallery, detail, navigation, web inquiry guidance and tests. No new migrations or environment edits. No candidate CI.
+- See .local-dev/g3-immersive-071f926/receipt.md. Synthetic Expo web 58 distinct passes across scoped runs including the previous 46 gallery cases. 37 mobile tests and three Next browser cases passed. Mobile and web lint/types, Next build and Expo Android/iOS/web exports passed. Loopback previews closed. No DB or accounts used in this delta. Prior database evidence below remains historical.
+- Review before integration. Original private pixels, owner acceptance, system-browser sign-in and secure native binding, device and assistive technology, actual inquiry and viewing completion, Saved offline bounds and receipt lifecycle remain open.
+
+## Direct Saved · isolated review only
+
+- Isolated source at main 071f9267f24596a1ca3e47693fd80440ab1773a5 plus the prior uncommitted Neutral A candidate and this mobile delta. Base CI 52838363406 reported green. No CI on this combined candidate. The earlier web handoff below now describes guest behavior. No production session provider is wired.
+- Expo web with a separate TEST binding exercised real Nest and disposable localhost:5433/pachi_test, migration 0039 included (40 verified), synthetic identities only. Both languages at 320/390 passed. All 18 writes reconciled to zero memberships and zero contact interactions. DB removed and preview closed. No environment files changed. See .local-dev/g3-direct-071f926/receipt.md for controlled tests and build evidence.
+- Hold integration for independent review. Next gate is ADR 0002 public mobile client, session registration and revocation with secure platform storage. Real sign-in, offline cache bounds and purge, Saved throttling and receipt lifecycle, device and assistive technology acceptance remain open.
+
+## Neutral Editorial A · isolated Home and online Saved review
+
+- **Base.** Isolated main `071f9267f24596a1ca3e47693fd80440ab1773a5`, tree `05770331f49d5839d87c8f3f6e84547e2819be09`. Base CI 52838363406 reported green. No candidate CI. Uncommitted changes cover Home, private web destinations, the rebased online Saved stack including unpublished migration 0039, tests and UI guidance. Review `.local-dev/g3-neutral-a-071f926/receipt.md` and `candidate.diff`.
+- **Local evidence.** 78 distinct Expo browser cases passed after correcting six old focus expectations. 33 mobile units, 19 Next browser cases, a separate 390 handoff capture, 7 database tests and one HTTP test passed. Isolated localhost:5433/pachi_test verified 40 migrations and replay. Temporary DB removed. Preview servers closed. No environment file changes, owner devices or genuine authentication.
+- **Hold.** Public hearts open web membership management. Only the authenticated web control confirms membership. Native account binding, offline bounds and purge, Saved abuse and retention policy, approximate city consent, national integration, real accounts, device accessibility and direct reference review remain open. No deployment or integration approval.
+
 ## G3-I2 phone discovery candidate · 2026-12-21
 
 - **Scope.** Draft #52 feat/g3i2, based on e271b498c93385434b1c039a869c2634f8f107b4, incoming e6f45d6c30baa1cb55cafe913c0959e4cad1049b and standard 1b6adfb. Includes only Expo discovery UI, related review fixtures, tests, documentation and the owner patch. No dependency, workflow, contract, service, schema, security or account changes. Preserve the incoming local post-CI note separately from staged handoff additions.

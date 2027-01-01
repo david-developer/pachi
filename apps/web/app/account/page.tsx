@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { invalidateSavedSession } from '@/lib/saved-session';
 import type { FormEvent, ReactNode } from 'react';
 import { MarketplaceHeader, MarketplaceFooter } from '../components/marketplace';
 
@@ -32,6 +33,10 @@ export default function AccountPage() {
     const authError = new URLSearchParams(window.location.search).get('auth_error');
     if (authError) setError(authError === 'configuration' ? 'Web authentication is not configured for this environment.' : 'Authentication could not be completed. Try again.');
   }, []);
+
+  useEffect(() => {
+    if (state) invalidateSavedSession();
+  }, [state]);
 
   async function submitPhone(event: FormEvent) {
     event.preventDefault();
@@ -67,6 +72,7 @@ export default function AccountPage() {
     try {
       const response = await fetch(`/api/auth/logout${all ? '?all=true' : ''}`, { method: 'POST', headers: { origin: window.location.origin, 'x-csrf-token': csrfToken } });
       if (!response.ok) throw new Error('logout_failed');
+      invalidateSavedSession();
       const result = await response.json() as { logout_url?: string };
       window.location.href = result.logout_url ?? '/';
     } catch { setError('Sign out could not be confirmed. Please try again.'); }

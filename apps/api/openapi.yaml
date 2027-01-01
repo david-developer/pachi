@@ -245,6 +245,43 @@ paths:
       responses:
         '200': { description: Database readiness }
         '503': { description: Database unavailable }
+  /v1/account/saved-listings:
+    get:
+      security: [{ bearerAuth: [] }]
+      description: Private, no-store. Active session and verified phone required. Return only the caller's saved references, 20 per page, ordered by listing UUID. An unavailable reference has no listing content. Use either cursor or listing_id.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: listing_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Current saved set and version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedListingPage' }
+        '400': { description: Invalid query }
+        '401': { description: Current registered session required }
+        '403': { description: Verified phone and active account required }
+    post:
+      security: [{ bearerAuth: [] }]
+      description: Private, no-store. Set desired membership for the caller. Replays reauthorize and return current membership without reapplying. Removal needs no continuing public access.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavedListingChange' }
+      responses:
+        '200':
+          description: Current membership and version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedListingResult' }
+        '400': { description: Invalid input or key }
+        '401': { description: Current registered session required }
+        '403': { description: Verified phone and active account required }
+        '404': { description: Listing unavailable }
+        '409': { description: Version conflict or changed operation payload }
   /v1/public/listings:
     get:
       security: []
@@ -1165,6 +1202,13 @@ components:
         display_name: { type: string }
         bio: { type: [string, 'null'] }
         service_area: { type: [string, 'null'] }
+    AmenityDeclaration:
+      type: object
+      additionalProperties: false
+      required: [id, state]
+      properties:
+        id: { type: string, enum: [WATER_CONNECTION, ELECTRICITY_CONNECTION, FENCED, PARKING, BACKUP_POWER, AIR_CONDITIONING] }
+        state: { type: string, enum: [PRESENT, ABSENT] }
     PropertyCreateRequest:
       type: object
       required: [property_type, region, city, neighborhood, relationship_type]
@@ -1179,6 +1223,7 @@ components:
         bathrooms: { type: integer, minimum: 0 }
         size_sqm: { type: number, exclusiveMinimum: 0 }
         furnishing: { type: string, enum: [FURNISHED, UNFURNISHED, PARTLY_FURNISHED] }
+        amenities: { type: array, description: "Provider declarations. One entry per ID. LAND permits only water and electricity connections and fencing. Missing IDs are unknown. On update omission preserves and an empty list clears.", maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/AmenityDeclaration' } }
     PropertySpecificationsUpdateRequest:
       type: object
       required: [expected_version]
@@ -1188,6 +1233,7 @@ components:
         bathrooms: { type: [integer, 'null'], minimum: 0 }
         size_sqm: { type: [number, 'null'], exclusiveMinimum: 0 }
         furnishing: { type: [string, 'null'], enum: [FURNISHED, UNFURNISHED, PARTLY_FURNISHED, null] }
+        amenities: { type: array, description: "Provider declarations. One entry per ID. LAND permits only water and electricity connections and fencing. Missing IDs are unknown. On update omission preserves and an empty list clears.", maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/AmenityDeclaration' } }
     PropertyDraftResponse:
       type: object
       required: [id, version, property_type, region, city, neighborhood, relationship_id, relationship_type, authorization_status, landmark, bedrooms, bathrooms, size_sqm, furnishing]
@@ -1206,6 +1252,7 @@ components:
         bathrooms: { type: [integer, 'null'] }
         size_sqm: { type: [string, 'null'] }
         furnishing: { type: [string, 'null'] }
+        amenities: { type: array, description: "Provider declarations. One entry per ID. LAND permits only water and electricity connections and fencing. Missing IDs are unknown. On update omission preserves and an empty list clears.", maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/AmenityDeclaration' } }
     InteractionResponse:
       type: object
       required: [interaction_id, conversation_id, listing_id, state, opened_at, created]
@@ -1284,6 +1331,7 @@ components:
             bathrooms: { type: [integer, 'null'] }
             size_sqm: { type: [string, 'null'] }
             furnishing: { type: [string, 'null'] }
+            amenities: { type: array, description: "Provider declarations. One entry per ID. LAND permits only water and electricity connections and fencing. Missing IDs are unknown. On update omission preserves and an empty list clears.", maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/AmenityDeclaration' } }
         location:
           type: object
           required: [region, city]
@@ -1297,6 +1345,43 @@ components:
         media: { type: array, items: { $ref: '#/components/schemas/PublicListingMedia' } }
         provider: { $ref: '#/components/schemas/PublicListingProvider', description: Optional detail-only context; omitted from search results. }
         last_confirmed_at: { type: [string, 'null'], format: date-time, description: Optional detail-only server confirmation timestamp. }
+    SavedListingChange:
+      type: object
+      additionalProperties: false
+      required: [listing_id, saved, expected_version]
+      properties:
+        listing_id: { type: string, format: uuid }
+        saved: { type: boolean }
+        expected_version: { type: integer, minimum: 0 }
+    SavedListingResult:
+      type: object
+      additionalProperties: false
+      required: [listing_id, saved, version]
+      properties:
+        listing_id: { type: string, format: uuid }
+        saved: { type: boolean }
+        version: { type: integer, minimum: 0 }
+    SavedListingPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor, version]
+      properties:
+        next_cursor: { type: [string, 'null'], format: uuid }
+        version: { type: integer, minimum: 0 }
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [listing_id, saved_at, listing]
+            properties:
+              listing_id: { type: string, format: uuid }
+              saved_at: { type: string, format: date-time }
+              listing:
+                oneOf:
+                  - { $ref: '#/components/schemas/PublicListing' }
+                  - { type: 'null' }
     PublicListingSearchResponse:
       type: object
       required: [items, filters, next_cursor, has_more]
@@ -1424,8 +1509,15 @@ components:
         attached_at: { type: string, format: date-time }
     ListingModerationItem:
       type: object
-      required: [submission_id, listing_id, revision_id, revision_version, offering_id, offering_version_id, submitted_at, media_snapshot, region, city, neighborhood, purpose, title, description, currency, amount_minor, pricing_period, available_from, owner_user_id, market_status]
+      required: [review_binding, submitted_property, submission_id, listing_id, revision_id, revision_version, offering_id, offering_version_id, submitted_at, media_snapshot, region, city, neighborhood, purpose, title, description, currency, amount_minor, pricing_period, available_from, owner_user_id, market_status]
       properties:
+        review_binding: { type: string, pattern: '^[0-9a-f]{64}$' }
+        submitted_property:
+          type: [object, 'null']
+          required: [property_type, amenities]
+          properties:
+            property_type: { type: string, enum: [HOUSE, APARTMENT, ROOM, LAND, COMMERCIAL] }
+            amenities: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/AmenityDeclaration' } }
         submission_id: { type: string, format: uuid }
         listing_id: { type: string, format: uuid }
         revision_id: { type: string, format: uuid }
@@ -1448,8 +1540,9 @@ components:
         market_status: { type: string }
     ListingModerationDecisionRequest:
       type: object
-      required: [submission_id, revision_id, expected_version, command, reason_code, reason_text, idempotency_key]
+      required: [review_binding, submission_id, revision_id, expected_version, command, reason_code, reason_text, idempotency_key]
       properties:
+        review_binding: { type: string, pattern: '^[0-9a-f]{64}$' }
         submission_id: { type: string, format: uuid }
         revision_id: { type: string, format: uuid }
         expected_version: { type: integer, minimum: 1 }
